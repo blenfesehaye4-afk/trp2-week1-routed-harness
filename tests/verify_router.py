@@ -1,0 +1,182 @@
+﻿import json
+import unittest
+from pathlib import Path
+from harbor_adapter.routed_pi import RoutedPiAgent, _PINNED_PI_VERSION
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+TIER_RANK = {"cheap": 1, "standard": 2, "frontier": 3}
+
+
+def simulate_policy_decision(
+    policy: dict,
+    *,
+    suggested_model: str,
+    current_model: str,
+    touched_paths: list[str],
+    consecutive_failures: int,
+    consecutive_clean_turns: int,
+    prefix_tokens: int,
+    is_warm: bool,
+    routing_enabled: bool = True,
+) -> tuple[str, str]:
+    """Mirrors plugin/index.ts evaluateRouting() rules against policy.json."""
+    if not routing_enabled:
+        return policy["pinned_baseline_a_model"], "routing_disabled_pinned_baseline_a"
+
+    models = policy["allowed_models"]
+    candidate = suggested_model if suggested_model in models else policy["default_model"]
+    rule_fired = "engine_recommendation_accepted"
+    mandatory = False
+
+    # Step-up rule on consecutive failures
+    if consecutive_failures >= policy["step_up_rules"]["consecutive_failures_threshold"]:
+        esc_tier = policy["step_up_rules"]["target_tier_on_escalation"]
+        esc_model = next(k for k, v in models.items() if v["tier"] == esc_tier)
+        if TIER_RANK[models[esc_model]["tier"]] > TIER_RANK[models[candidate]["tier"]]:
+            candidate = esc_model
+            rule_fired = "step_up_session_struggle"
+            mandatory = True
+
+    # Sensitive path floor override
+    for floor in policy["sensitive_path_floors"]["rules"]:
+        if any(p.startswith(floor["path_prefix"]) for p in touched_paths):
+            floor_model = next(
+                k for k, v in models.items() if v["tier"] == floor["minimum_tier"]
+            )
+            if TIER_RANK[models[floor_model]["tier"]] > TIER_RANK[models[candidate]["tier"]]:
+                candidate = floor_model
+                rule_fired = f"sensitive_path_floor:{floor['path_prefix']}->{floor['minimum_tier']}"
+                mandatory = True
+
+    # Step-down clean-turn guard
+    if (
+        TIER_RANK[models[candidate]["tier"]] < TIER_RANK[models[current_model]["tier"]]
+        and consecutive_clean_turns
+        < policy["step_down_rules"]["consecutive_clean_turns_required"]
+    ):
+        return current_model, "no_switch_insufficient_clean_turns_for_step_down"
+
+    # Cache-aware stay vs switch check
+    if candidate != current_model and not mandatory and is_warm:
+        stay_p = models[current_model]["prices_per_1m_tokens"]
+        cand_p = models[candidate]["prices_per_1m_tokens"]
+        out_tok = 600
+        stay_1 = (prefix_tokens / 1e6) * stay_p["cache_read"] + (out_tok / 1e6) * stay_p["output"]
+        switch_1 = (prefix_tokens / 1e6) * cand_p["cache_write"] + (out_tok / 1e6) * cand_p["output"]
+        stay_2 = stay_1 + (prefix_tokens / 1e6) * stay_p["cache_read"] + (out_tok / 1e6) * stay_p["output"]
+        switch_2 = switch_1 + (prefix_tokens / 1e6) * cand_p["cache_read"] + (out_tok / 1e6) * cand_p["output"]
+        net_savings = stay_2 - switch_2
+        if net_savings < policy["no_switch_rules"]["min_expected_savings_usd"]:
+            return current_model, "no_switch_warm_cache_penalty_exceeds_savings"
+
+    return candidate, rule_fired
+
+
+class TestCopperlineRouter(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.policy = json.loads((REPO_ROOT / "policy.json").read_text(encoding="utf-8-sig"))
+        cls.index_ts = (REPO_ROOT / "plugin" / "index.ts").read_text(encoding="utf-8-sig")
+
+    def test_1_model_pool_providers_and_price_spread(self) -> None:
+        models = self.policy["allowed_models"]
+        providers = {m["provider"] for m in models.values()}
+        prices = [m["prices_per_1m_tokens"]["input"] for m in models.values()]
+        self.assertGreaterEqual(len(providers), 2, "Must span at least 2 providers")
+        self.assertGreaterEqual(max(prices) / min(prices), 3.0, "Top tier must be >=3x cheapest")
+
+    def test_2_sensitive_path_floor_blocks_cheap_model(self) -> None:
+        selected, rule = simulate_policy_decision(
+            self.policy,
+            suggested_model="openrouter/google/gemini-2.5-flash-lite",
+            current_model="openrouter/google/gemini-2.5-flash-lite",
+            touched_paths=["payments/stripe_webhook.py"],
+            consecutive_failures=0,
+            consecutive_clean_turns=0,
+            prefix_tokens=2000,
+            is_warm=False,
+        )
+        self.assertEqual(selected, "gemini/gemini-2.5-pro")
+        self.assertEqual(rule, "sensitive_path_floor:payments/->frontier")
+
+    def test_3_step_up_on_failures_and_step_down_after_clean_turns(self) -> None:
+        # 2 failures -> step up to frontier
+        up_model, up_rule = simulate_policy_decision(
+            self.policy,
+            suggested_model="openrouter/google/gemini-2.5-flash-lite",
+            current_model="openrouter/google/gemini-2.5-flash-lite",
+            touched_paths=["src/utils.py"],
+            consecutive_failures=2,
+            consecutive_clean_turns=0,
+            prefix_tokens=3000,
+            is_warm=True,
+        )
+        self.assertEqual(up_model, "gemini/gemini-2.5-pro")
+        self.assertEqual(up_rule, "step_up_session_struggle")
+
+        # Only 1 clean turn -> blocked from stepping down yet
+        hold_model, hold_rule = simulate_policy_decision(
+            self.policy,
+            suggested_model="openrouter/google/gemini-2.5-flash-lite",
+            current_model="gemini/gemini-2.5-pro",
+            touched_paths=["src/utils.py"],
+            consecutive_failures=0,
+            consecutive_clean_turns=1,
+            prefix_tokens=3000,
+            is_warm=True,
+        )
+        self.assertEqual(hold_model, "gemini/gemini-2.5-pro")
+        self.assertEqual(hold_rule, "no_switch_insufficient_clean_turns_for_step_down")
+
+    def test_4_warm_cache_holds_model_and_compaction_reset_allows_switch(self) -> None:
+        # Warm 50k prefix on standard model: switching to cheap loses cache and costs more
+        warm_model, warm_rule = simulate_policy_decision(
+            self.policy,
+            suggested_model="openrouter/google/gemini-2.5-flash-lite",
+            current_model="gemini/gemini-2.5-flash",
+            touched_paths=["src/app.py"],
+            consecutive_failures=0,
+            consecutive_clean_turns=3,
+            prefix_tokens=50000,
+            is_warm=True,
+        )
+        self.assertEqual(warm_model, "gemini/gemini-2.5-flash")
+        self.assertEqual(warm_rule, "no_switch_warm_cache_penalty_exceeds_savings")
+
+        # After compaction resets cache (is_warm=False, smaller prefix), downgrade succeeds
+        cold_model, cold_rule = simulate_policy_decision(
+            self.policy,
+            suggested_model="openrouter/google/gemini-2.5-flash-lite",
+            current_model="gemini/gemini-2.5-flash",
+            touched_paths=["src/app.py"],
+            consecutive_failures=0,
+            consecutive_clean_turns=3,
+            prefix_tokens=2000,
+            is_warm=False,
+        )
+        self.assertEqual(cold_model, "openrouter/google/gemini-2.5-flash-lite")
+        self.assertEqual(cold_rule, "engine_recommendation_accepted")
+
+    def test_5_off_switch_and_adapter_wiring(self) -> None:
+        off_model, off_rule = simulate_policy_decision(
+            self.policy,
+            suggested_model="openrouter/google/gemini-2.5-flash-lite",
+            current_model="openrouter/google/gemini-2.5-flash-lite",
+            touched_paths=[],
+            consecutive_failures=0,
+            consecutive_clean_turns=0,
+            prefix_tokens=1000,
+            is_warm=False,
+            routing_enabled=False,
+        )
+        self.assertEqual(off_model, "gemini/gemini-2.5-pro")
+        self.assertEqual(off_rule, "routing_disabled_pinned_baseline_a")
+        self.assertEqual(_PINNED_PI_VERSION, "1.8.0")
+        self.assertIn('registerCommand("route"', self.index_ts)
+        self.assertIn('registerCommand("route-off"', self.index_ts)
+        self.assertIn('registerTool({', self.index_ts)
+        self.assertTrue(callable(RoutedPiAgent.build_cli_flags))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

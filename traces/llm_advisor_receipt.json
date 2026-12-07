@@ -1,0 +1,18 @@
+{
+  "type": "routing_receipt",
+  "policy_version": "1.0.0",
+  "engine_name": "llm-advisor-v1",
+  "model_mix_turns": {
+    "openrouter/google/gemini-2.5-flash-lite": 2
+  },
+  "actual_cost_usd": 0.002228,
+  "estimated_pinned_baseline_a_cost_usd": 0.04668,
+  "estimated_savings_usd": 0.044452,
+  "cache_hit_rate_pct": 0,
+  "tokens": {
+    "uncached_input": 7216,
+    "cache_read": 0,
+    "cache_write": 0,
+    "output": 3766
+  }
+}
