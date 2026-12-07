@@ -1,0 +1,8 @@
+{"ts":"2026-12-07T19:55:20.133Z","eventType":"plugin_loaded","tracePath":"/logs/agent/routing-traces.jsonl"}
+{"ts":"2026-12-07T19:55:20.336Z","eventType":"session_start","provider":"openrouter","model":"google/gemini-2.5-flash-lite"}
+{"ts":"2026-12-07T19:55:20.349Z","eventType":"turn_start","turnIndex":0,"activeProvider":"openrouter","activeModel":"google/gemini-2.5-flash-lite"}
+{"ts":"2026-12-07T19:55:20.442Z","eventType":"before_provider_request","ctxModel":"google/gemini-2.5-flash-lite","payloadModel":"google/gemini-2.5-flash-lite"}
+{"ts":"2026-12-07T19:55:32.239Z","eventType":"assistant_message_end","provider":"openrouter","model":"google/gemini-2.5-flash-lite","stopReason":"stop","usage":{"input":1871,"output":2798,"cacheRead":0,"cacheWrite":0,"reasoning":2342,"totalTokens":4669,"cost":{"input":0.00018710000000000002,"output":0.0011192,"cacheRead":0,"cacheWrite":0,"total":0.0013063,"totalFromProvider":true}}}
+{"ts":"2026-12-07T19:55:32.243Z","eventType":"turn_end","turnIndex":0,"outcome":"completed","toolResultsCount":0}
+{"ts":"2026-12-07T19:55:32.245Z","eventType":"model_select","source":"set","previousModel":"google/gemini-2.5-flash-lite","newProvider":"openrouter","newModel":"openai/gpt-4o-mini"}
+{"ts":"2026-12-07T19:55:32.246Z","eventType":"switch_attempt","targetProvider":"openrouter","targetModel":"openai/gpt-4o-mini","setModelReturned":true,"ctxModelAfterSet":"openai/gpt-4o-mini"}

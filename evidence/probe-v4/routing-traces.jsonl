@@ -1,0 +1,12 @@
+{"ts":"2026-12-07T20:23:15.397Z","eventType":"plugin_loaded","tracePath":"/tmp/harbor-pi-router/probe-traces.jsonl"}
+{"ts":"2026-12-07T20:23:15.472Z","eventType":"session_start","provider":"openrouter","model":"openai/gpt-4o-mini"}
+{"ts":"2026-12-07T20:23:15.486Z","eventType":"turn_start","turnIndex":0,"activeProvider":"openrouter","activeModel":"openai/gpt-4o-mini"}
+{"ts":"2026-12-07T20:23:15.563Z","eventType":"before_provider_request","ctxModel":"openai/gpt-4o-mini","payloadModel":"openai/gpt-4o-mini"}
+{"ts":"2026-12-07T20:23:18.126Z","eventType":"assistant_message_end","provider":"openrouter","model":"openai/gpt-4o-mini","stopReason":"toolUse","usage":{"input":1010,"output":18,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":1028,"cost":{"input":0.0001515,"output":0.000010799999999999998,"cacheRead":0,"cacheWrite":0,"total":0.0001623,"totalFromProvider":true}}}
+{"ts":"2026-12-07T20:23:18.172Z","eventType":"turn_end","turnIndex":0,"outcome":"completed","toolResultsCount":1}
+{"ts":"2026-12-07T20:23:18.174Z","eventType":"model_select","source":"set","previousModel":"openai/gpt-4o-mini","newProvider":"openrouter","newModel":"google/gemini-2.5-flash-lite"}
+{"ts":"2026-12-07T20:23:18.174Z","eventType":"switch_attempt","targetProvider":"openrouter","targetModel":"google/gemini-2.5-flash-lite","setModelReturned":true,"ctxModelAfterSet":"google/gemini-2.5-flash-lite"}
+{"ts":"2026-12-07T20:23:18.179Z","eventType":"turn_start","turnIndex":1,"activeProvider":"openrouter","activeModel":"google/gemini-2.5-flash-lite"}
+{"ts":"2026-12-07T20:23:18.185Z","eventType":"before_provider_request","ctxModel":"google/gemini-2.5-flash-lite","payloadModel":"google/gemini-2.5-flash-lite"}
+{"ts":"2026-12-07T20:23:18.576Z","eventType":"assistant_message_end","provider":"openrouter","model":"google/gemini-2.5-flash-lite","stopReason":"error","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}}}
+{"ts":"2026-12-07T20:23:18.579Z","eventType":"turn_end","turnIndex":1,"outcome":"error","toolResultsCount":0}

@@ -1,0 +1,8 @@
+{"ts":"2026-12-07T20:09:02.619Z","eventType":"plugin_loaded","tracePath":"/logs/agent/routing-traces.jsonl"}
+{"ts":"2026-12-07T20:09:02.800Z","eventType":"session_start","provider":"openrouter","model":"openai/gpt-4o-mini"}
+{"ts":"2026-12-07T20:09:02.813Z","eventType":"turn_start","turnIndex":0,"activeProvider":"openrouter","activeModel":"openai/gpt-4o-mini"}
+{"ts":"2026-12-07T20:09:02.913Z","eventType":"before_provider_request","ctxModel":"openai/gpt-4o-mini","payloadModel":"openai/gpt-4o-mini"}
+{"ts":"2026-12-07T20:09:13.702Z","eventType":"assistant_message_end","provider":"openrouter","model":"openai/gpt-4o-mini","stopReason":"stop","usage":{"input":1586,"output":361,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":1947,"cost":{"input":0.00023789999999999998,"output":0.0002166,"cacheRead":0,"cacheWrite":0,"total":0.0004545,"totalFromProvider":true}}}
+{"ts":"2026-12-07T20:09:13.705Z","eventType":"turn_end","turnIndex":0,"outcome":"completed","toolResultsCount":0}
+{"ts":"2026-12-07T20:09:13.707Z","eventType":"model_select","source":"set","previousModel":"openai/gpt-4o-mini","newProvider":"openrouter","newModel":"anthropic/claude-haiku-4.5"}
+{"ts":"2026-12-07T20:09:13.707Z","eventType":"switch_attempt","targetProvider":"openrouter","targetModel":"anthropic/claude-haiku-4.5","setModelReturned":true,"ctxModelAfterSet":"anthropic/claude-haiku-4.5"}

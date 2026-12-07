@@ -1,0 +1,12 @@
+{"ts":"2026-12-07T20:16:42.383Z","eventType":"plugin_loaded","tracePath":"/tmp/harbor-pi-router/probe-traces.jsonl"}
+{"ts":"2026-12-07T20:16:42.456Z","eventType":"session_start","provider":"openrouter","model":"openai/gpt-4o-mini"}
+{"ts":"2026-12-07T20:16:42.468Z","eventType":"turn_start","turnIndex":0,"activeProvider":"openrouter","activeModel":"openai/gpt-4o-mini"}
+{"ts":"2026-12-07T20:16:42.539Z","eventType":"before_provider_request","ctxModel":"openai/gpt-4o-mini","payloadModel":"openai/gpt-4o-mini"}
+{"ts":"2026-12-07T20:16:44.659Z","eventType":"assistant_message_end","provider":"openrouter","model":"openai/gpt-4o-mini","stopReason":"toolUse","usage":{"input":1010,"output":18,"cacheRead":0,"cacheWrite":0,"reasoning":0,"totalTokens":1028,"cost":{"input":0.0001515,"output":0.000010799999999999998,"cacheRead":0,"cacheWrite":0,"total":0.0001623,"totalFromProvider":true}}}
+{"ts":"2026-12-07T20:16:44.699Z","eventType":"turn_end","turnIndex":0,"outcome":"completed","toolResultsCount":1}
+{"ts":"2026-12-07T20:16:44.701Z","eventType":"model_select","source":"set","previousModel":"openai/gpt-4o-mini","newProvider":"openrouter","newModel":"anthropic/claude-haiku-4.5"}
+{"ts":"2026-12-07T20:16:44.701Z","eventType":"switch_attempt","targetProvider":"openrouter","targetModel":"anthropic/claude-haiku-4.5","setModelReturned":true,"ctxModelAfterSet":"anthropic/claude-haiku-4.5"}
+{"ts":"2026-12-07T20:16:44.706Z","eventType":"turn_start","turnIndex":1,"activeProvider":"openrouter","activeModel":"anthropic/claude-haiku-4.5"}
+{"ts":"2026-12-07T20:16:44.745Z","eventType":"before_provider_request","ctxModel":"anthropic/claude-haiku-4.5","payloadModel":"anthropic/claude-haiku-4.5"}
+{"ts":"2026-12-07T20:16:44.968Z","eventType":"assistant_message_end","provider":"openrouter","model":"anthropic/claude-haiku-4.5","stopReason":"error","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}}}
+{"ts":"2026-12-07T20:16:44.971Z","eventType":"turn_end","turnIndex":1,"outcome":"error","toolResultsCount":0}
