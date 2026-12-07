@@ -1,0 +1,87 @@
+﻿{
+  "policy_version": "1.0.0",
+  "description": "Copperline Pi Model Routing Policy - readable rules governing model selection, safety floors, and cache-aware switching.",
+  "default_model": "openrouter/google/gemini-2.5-flash-lite",
+  "pinned_baseline_a_model": "gemini/gemini-2.5-pro",
+  "pinned_baseline_b_model": "openrouter/google/gemini-2.5-flash-lite",
+  "cost_ceiling_usd_per_task": 1.50,
+  "latency_target_ms": 8000,
+  "allowed_models": {
+    "openrouter/google/gemini-2.5-flash-lite": {
+      "provider": "openrouter",
+      "model_id": "google/gemini-2.5-flash-lite",
+      "tier": "cheap",
+      "rank": 1,
+      "default_effort": "low",
+      "cache_ttl_seconds": 300,
+      "prices_per_1m_tokens": {
+        "input": 0.10,
+        "output": 0.40,
+        "cache_read": 0.01,
+        "cache_write": 0.125
+      }
+    },
+    "gemini/gemini-2.5-flash": {
+      "provider": "google",
+      "model_id": "gemini-2.5-flash",
+      "tier": "standard",
+      "rank": 2,
+      "default_effort": "medium",
+      "cache_ttl_seconds": 300,
+      "prices_per_1m_tokens": {
+        "input": 0.30,
+        "output": 2.50,
+        "cache_read": 0.03,
+        "cache_write": 0.375
+      }
+    },
+    "gemini/gemini-2.5-pro": {
+      "provider": "google",
+      "model_id": "gemini-2.5-pro",
+      "tier": "frontier",
+      "rank": 3,
+      "default_effort": "high",
+      "cache_ttl_seconds": 300,
+      "prices_per_1m_tokens": {
+        "input": 1.25,
+        "output": 10.00,
+        "cache_read": 0.125,
+        "cache_write": 1.5625
+      }
+    }
+  },
+  "sensitive_path_floors": {
+    "description": "Any task or tool call touching these paths cannot be routed below the minimum tier.",
+    "rules": [
+      {
+        "path_prefix": "payments/",
+        "minimum_tier": "frontier"
+      },
+      {
+        "path_prefix": "auth/",
+        "minimum_tier": "frontier"
+      },
+      {
+        "path_prefix": "security/",
+        "minimum_tier": "standard"
+      }
+    ]
+  },
+  "step_up_rules": {
+    "consecutive_failures_threshold": 2,
+    "repeated_file_edits_threshold": 3,
+    "turns_without_progress_threshold": 4,
+    "target_tier_on_escalation": "frontier"
+  },
+  "step_down_rules": {
+    "consecutive_clean_turns_required": 2,
+    "target_tier_on_deescalation": "cheap",
+    "require_cold_cache_or_net_savings": true
+  },
+  "no_switch_rules": {
+    "min_expected_savings_usd": 0.0005,
+    "lookahead_turns_for_payback": 2,
+    "block_switch_if_cost_ceiling_exceeded": true,
+    "hold_model_when_disabled": true
+  }
+}

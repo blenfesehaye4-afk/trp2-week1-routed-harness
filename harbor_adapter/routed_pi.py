@@ -1,0 +1,99 @@
+﻿import os
+import shlex
+from pathlib import Path
+from typing import Any, override
+
+from harbor.agents.installed.pi import Pi
+from harbor.environments.base import BaseEnvironment
+from harbor.models.agent.context import AgentContext
+
+_REMOTE_ROUTER_DIR = "/tmp/harbor-pi-router"
+_PINNED_PI_VERSION = "1.8.0"
+
+
+class RoutedPiAgent(Pi):
+    """Harbor adapter that installs and runs the Copperline model-routing Pi extension."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if not self._version:
+            self._version = _PINNED_PI_VERSION
+
+    @override
+    def build_cli_flags(self) -> str:
+        base_flags = super().build_cli_flags()
+        ext_flag = f"--extension {shlex.quote(f'{_REMOTE_ROUTER_DIR}/plugin/index.ts')}"
+        return f"{base_flags} {ext_flag}".strip()
+
+    @override
+    async def exec_as_agent(
+        self,
+        environment: BaseEnvironment,
+        *,
+        command: str,
+        env: dict[str, str] | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        merged_env = dict(env or {})
+        # Pass both provider keys so cross-provider routing works inside Docker
+        for key_name in ("OPENROUTER_API_KEY", "GEMINI_API_KEY"):
+            val = os.environ.get(key_name)
+            if val and key_name not in merged_env:
+                merged_env[key_name] = val
+
+        # Pass router configuration and save traces inside Harbor's synced logs folder
+        merged_env["PI_ROUTER_POLICY_PATH"] = f"{_REMOTE_ROUTER_DIR}/policy.json"
+        merged_env["PI_ROUTER_TRACE_PATH"] = (
+            f"{self.environment_logs_dir}/router_traces/decisions.jsonl"
+        )
+        if "PI_ROUTER_ENGINE" in os.environ:
+            merged_env["PI_ROUTER_ENGINE"] = os.environ["PI_ROUTER_ENGINE"]
+        if "PI_ROUTER_DISABLED" in os.environ:
+            merged_env["PI_ROUTER_DISABLED"] = os.environ["PI_ROUTER_DISABLED"]
+
+        return await super().exec_as_agent(
+            environment,
+            command=command,
+            env=merged_env,
+            **kwargs,
+        )
+
+    @override
+    async def run(
+        self,
+        instruction: str,
+        environment: BaseEnvironment,
+        context: AgentContext,
+    ) -> None:
+        repo_root = Path(__file__).resolve().parent.parent
+        files_to_upload = [
+            (repo_root / "policy.json", f"{_REMOTE_ROUTER_DIR}/policy.json", "policy.json"),
+            (
+                repo_root / "plugin" / "engines.ts",
+                f"{_REMOTE_ROUTER_DIR}/plugin/engines.ts",
+                "engines.ts",
+            ),
+            (
+                repo_root / "plugin" / "index.ts",
+                f"{_REMOTE_ROUTER_DIR}/plugin/index.ts",
+                "index.ts",
+            ),
+        ]
+
+        await super().exec_as_agent(
+            environment,
+            command=f"mkdir -p {shlex.quote(f'{_REMOTE_ROUTER_DIR}/plugin')}",
+        )
+
+        for local_path, remote_path, filename in files_to_upload:
+            if not local_path.exists():
+                raise FileNotFoundError(f"Missing required router file: {local_path}")
+            # utf-8-sig strips any Windows PowerShell BOM before uploading to Linux
+            await self._upload_config_text(
+                environment,
+                content=local_path.read_text(encoding="utf-8-sig"),
+                remote_path=remote_path,
+                filename=filename,
+            )
+
+        await super().run(instruction, environment, context)
