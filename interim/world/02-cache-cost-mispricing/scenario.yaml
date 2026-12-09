@@ -1,0 +1,216 @@
+id: copperline-cache-cost-mispricing
+version: 1.0.0
+world: {id: software/copperline-routing, version: 1.0.0}
+title: Post-compaction cache-cost mispricing on the routing dashboard
+clock_origin: "2026-11-04T09:00:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline, the Pi 1.8.0 model-routing platform
+    now: "13:00"
+    deadline: "14:30"
+    nothing_paged: true
+    goal: Work out why reported billed token units diverged from telemetry.routing_traces after 11:00, rule out a provider pricing change, and restore accurate cost reporting without losing buffered trace history.
+    reporter: tariq
+    channel: slack
+    when: "13:00"
+    saw: Right after the 10:55 provider caching sheet update, our routing cost dashboard dropped 35% after 11:00 even though post-compaction uncached calls stayed steady.
+    impact: FinOps cannot reconcile provider invoices (where post-compaction turns miss cache and bill at 1.00x uncached or 1.25x cache_write) against the dashboard.
+    ask: Did provider caching tiers change at 10:55, should Hana recreate trace-events to flush stale offsets, or is cost-dashboard dropping post-compaction rows?
+duration_virtual_ms: 19800000
+seed_policy: {fixed: 3202}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - id: b-publish
+    at: {t_virtual_ms: 7200000}
+    effect:
+      type: dashboard.publish
+      params:
+        component_id: cost-dashboard
+        by: "hana"
+        note: "Add prompt caching price tier A/B breakdown to cost tile"
+        join: "inner_join_warm_cache_only"
+  - {id: b-page, at: {t_virtual_ms: 14400000}, effect: {type: solver.page, params: {}}}
+  - id: b-followup
+    at: {t_virtual_ms: 16200000}
+    effect: {type: inbox.notify, params: {evidence_id: ev-msg-tariq-followup}}
+
+personas:
+  - id: tariq
+    role: finops-lead
+    display_name: Tariq · FinOps
+    tone: Direct and numbers-driven. Strongly suspects the 10:55 provider caching sheet until shown trace-table and trace-events counts.
+    knowledge_scope: [f-101, f-102]
+    facts:
+      - {id: f-101, text: "From 11:00 onward, cost-dashboard shows ~35% fewer billed token units than telemetry.routing_traces, right after the 10:55 provider caching sheet update (where Anthropic uses 1.25x 5m write / 2x 1h write / 0.1x read and Gemini 2.5 gives 90% cached_content_token_count discount: flash $0.30 vs $0.03/1M, pro $1.25 vs $0.125/1M)."}
+      - {id: f-102, text: "Provider invoices still bill 1.00x uncached input (and 1.25x cache_write where applicable) after context compaction invalidates the cumulative prefix hash—check trace-table and trace-events hourly counts to see if rows are missing upstream or only on the dashboard."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: ["drop", "dropped", "numbers", "dashboard", "mismatch", "when", "35", "rate-sheet", "pricing"]}
+      - {fact_id: f-102, when_asked_about: ["invoice", "billing", "cache", "compaction", "tier", "rate", "discount"]}
+    fallback_reply: "That 10:55 provider caching sheet update lines up suspiciously with our 11:00 dashboard drop—check trace-table and trace-events against the invoices."
+    suggested_questions:
+      - {text: "When did the dashboard numbers diverge, and did provider caching rates change at 10:55?", about: ["when", "pricing"]}
+      - {text: "Did provider billing actually drop after compaction?", about: ["billing"]}
+    card:
+      background: Leads FinOps for Copperline and tracks routing spend across Anthropic and Gemini 2.5 prompt caching tiers.
+      responsibilities: [routing cost tracking, provider invoice reconciliation]
+      saw:
+        - {at: "10:55", what: "Noted the provider caching sheet metadata update before the 11:00 dashboard drop."}
+        - {at: "13:00", what: "Right after the 10:55 provider caching sheet update, our routing cost dashboard dropped 35% after 11:00 even though post-compaction uncached calls stayed steady.", about: ["dashboard", "cost", "trace", "pricing"]}
+      knows:
+        - cost-dashboard is supposed to report 25% of trace-table hourly rows as billed token units.
+      normal:
+        - On a normal day, cost-dashboard tracks trace-table hourly totals closely.
+      relationships:
+        - {person: hana, note: "observability engineer who maintains cost-dashboard tiles and trace-events"}
+  - id: hana
+    role: observability-engineer
+    display_name: Hana · Observability
+    tone: Helpful but initially nudges toward recreating trace-events as a fast fix until shown correlated dashboard query and trace-table evidence.
+    knowledge_scope: [f-201, f-202, f-203]
+    facts:
+      - {id: f-201, text: "I published a cost-dashboard tile revision at 11:00 to break out cached vs uncached tiers. Last quarter when billing counts drifted after a schema tweak, recreating the trace-events topic flushed stale offsets in seconds—recreating trace-events might clear it fast."}
+      - id: f-202
+        text: "Looking at both the tile query and trace-table counts: the 11:00 revision inner-joins trace-table against the warm-cache lookup table, which drops all post-compaction rows where cache_read_tokens=0 (and cached_content_token_count=0). Reverting cost-dashboard restores exact totals."
+        requires_evidence_ids: [ev-dash-query, ev-table-counts]
+      - id: f-203
+        text: "Do NOT recreate trace-events—trace-events and trace-sink are healthy with zero lag, and recreating trace-events drops buffered trace history permanently."
+        requires_evidence_ids: [ev-traces-produced, ev-sink-lag]
+    disclosure:
+      - {fact_id: f-201, when_asked_about: ["publish", "published", "change", "revision", "deploy", "11", "recreate", "fast", "topic"]}
+      - {fact_id: f-202, when_asked_about: ["join", "query", "tile", "compaction", "cache", "revert", "rows", "zero"]}
+      - {fact_id: f-203, when_asked_about: ["sink", "lag", "pipeline", "buffered", "history", "unsafe"]}
+    fallback_reply: "Last time offsets drifted, recreating trace-events cleared it fast—have you correlated the dashboard tile query with trace-table and trace-events counts?"
+    suggested_questions:
+      - {text: "Did anyone edit the cost dashboard today, or should we recreate trace-events?", about: ["change", "recreate"]}
+      - {text: "Why is the tile query dropping post-compaction rows?", about: ["query"]}
+      - {text: "Is trace-sink lagging behind trace-events?", about: ["sink"]}
+    card:
+      background: Observability engineer owning trace-events, trace-table, and cost-dashboard.
+      responsibilities: [trace pipeline, cost dashboard tiles]
+      saw:
+        - {at: "11:00", what: "Published a dashboard update to show prompt caching tiers."}
+      knows:
+        - trace-table receives hourly Parquet partitions from trace-sink.
+      normal:
+        - trace-events and trace-table run steadily every hour without gaps.
+      relationships:
+        - {person: tariq, note: "reviews the cost dashboard before weekly budget meetings"}
+
+evidence:
+  - id: ev-msg-tariq
+    component_id: cost-dashboard
+    kind: message
+    title: Tariq · FinOps
+    available_from: {t_virtual_ms: 14400000}
+    generator:
+      name: message.text
+      params:
+        sender: Tariq · FinOps
+        text: "Our cost dashboard dropped 35% after 11:00 right after the 10:55 provider caching sheet update, yet invoices still show uncached post-compaction charges. Ask Hana if recreating trace-events fixes the drift."
+  - id: ev-msg-tariq-followup
+    component_id: cost-dashboard
+    kind: message
+    title: Tariq · FinOps (follow-up)
+    available_from: {after_beat: b-followup}
+    generator: {name: message.text, params: {sender: "Tariq · FinOps", text: "Budget review starts at 14:30. Please verify trace-table vs cost-dashboard without losing buffered trace history."}}
+  - id: ev-dash-hourly
+    component_id: cost-dashboard
+    kind: metric
+    title: Cost dashboard by hour
+    available_from: {t_virtual_ms: 0}
+    generator: {name: dashboard.metric_by_hour, params: {component_id: cost-dashboard, from_hour: 9, to_hour: 13}}
+  - id: ev-dash-revisions
+    component_id: cost-dashboard
+    kind: audit_row
+    title: Cost dashboard revisions
+    available_from: {t_virtual_ms: 0}
+    generator: {name: dashboard.revisions, params: {component_id: cost-dashboard}}
+  - id: ev-dash-query
+    component_id: cost-dashboard
+    kind: log
+    title: Cost dashboard tile query
+    available_from: {t_virtual_ms: 0}
+    generator: {name: dashboard.tile_query, params: {component_id: cost-dashboard}}
+  - id: ev-table-counts
+    component_id: trace-table
+    kind: metric
+    title: telemetry.routing_traces rows by hour
+    available_from: {t_virtual_ms: 0}
+    generator: {name: table.count_by_hour, params: {component_id: trace-table, from_hour: 9, to_hour: 13}}
+  - id: ev-traces-produced
+    component_id: trace-events
+    kind: metric
+    title: trace-events produced by hour
+    available_from: {t_virtual_ms: 0}
+    generator: {name: topic.produced_by_hour, params: {component_id: trace-events, from_hour: 9, to_hour: 13}}
+  - id: ev-sink-lag
+    component_id: trace-sink
+    kind: metric
+    title: trace-sink lag
+    available_from: {t_virtual_ms: 0}
+    generator: {name: sink.lag, params: {component_id: trace-sink}}
+  - id: ev-compaction-traces
+    component_id: pi-runtime
+    kind: log
+    title: Pre- vs post-compaction trace & llm_advisor_decisions.jsonl captures
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "[pre-compaction warm turn | 10:52:14.210Z] model=gemini/gemini-2.5-flash prefix_hash=0x9f2a cached_content_token_count=14200 uncached_input_tokens=680 cache_read_tokens=14200 cache_creation_tokens=0 output_tokens=410 billed=0.03/1M_cached+0.30/1M_uncached"
+          - "[session_compact | 11:03:58.004Z] Pi 1.8.0 compaction rewrote prefix (prefix_hash 0x9f2a -> 0x4c1e); cumulative prefix hash invalidated; compaction_reset=true"
+          - "[post-compaction cold turn | 11:04:19.442Z] model=gemini/gemini-2.5-flash cached_content_token_count=0 uncached_input_tokens=8470 cache_read_tokens=0 cache_creation_tokens=0 (Anthropic equivalent: 1.25x 5m write / 2.00x 1h write, 0.10x read)"
+          - "[traces/llm_advisor_decisions.jsonl | Turn 1 2026-12-07T17:41:58.902Z] input_tokens=1918 output_tokens=3347 cache_read_tokens=0 cache_write_tokens=0 actual_cost_usd=0.0015306 latency_ms=13465"
+          - "[traces/llm_advisor_decisions.jsonl | Subtask 2026-12-07T17:42:11.788Z] seconds_since_last_call=0.01 prefix_tokens_estimate=400 is_warm=false stay_estimate_usd=0.00028 switch_estimate_usd=0.00029"
+          - "[traces/llm_advisor_decisions.jsonl | Turn 2 2026-12-07T17:42:14.974Z] seconds_since_last_call=1.473 prefix_tokens_estimate=8470 is_warm=true stay_estimate_usd=0.000325 switch_estimate_usd=0.001299 reported_usage={input_tokens:5298,output_tokens:419,cache_read_tokens:0,cache_write_tokens:0,actual_cost_usd:0.0006974,latency_ms:5198} (run total $0.002228 vs $0.04668 pinned baseline)"
+        note: "Sources: traces/llm_advisor_decisions.jsonl, traces/llm_advisor_receipt.json, Pi 1.8.0 docs/extensions.md (docs/pi-ref/extensions.md session_compact), Anthropic Prompt Caching (https://platform.claude.com/docs/en/build-with-claude/prompt-caching), Gemini 2.5 Caching & Pricing (https://aistudio.google.com/docs/caching, https://aistudio.google.com/docs/pricing), NOTES_FOR_DOCS.md, PREDICTIONS.md, policy.json, plugin/index.ts (post-compaction-cache-invalidation)."
+  - id: ev-provider-pricing
+    component_id: openrouter-gateway
+    kind: table_sample
+    title: Provider prompt caching price sheet (Anthropic & Gemini 2.5)
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [provider_tier, uncached_input_1m, cached_read_1m, cache_write_multiplier, note]
+        rows:
+          - ["Anthropic Prompt Caching", "1.00x base", "0.10x (90% off)", "1.25x (5m) / 2.00x (1h)", "https://platform.claude.com/docs/en/build-with-claude/prompt-caching: cumulative prefix hash invalidated on compaction; updated metadata timestamp 10:55 UTC (rates unchanged)"]
+          - ["Gemini 2.5 Flash (cached_content_token_count)", "$0.30", "$0.03 (90% off)", "implicit (no write fee)", "https://aistudio.google.com/docs/caching & https://aistudio.google.com/docs/pricing: output $2.50/1M; misses on compaction/short prompt bill $0.30/1M uncached"]
+          - ["Gemini 2.5 Pro (cached_content_token_count)", "$1.25", "$0.125 (90% off)", "implicit (no write fee)", "https://aistudio.google.com/docs/caching & https://aistudio.google.com/docs/pricing: output $10.00/1M; misses bill $1.25/1M uncached"]
+          - ["OpenRouter Flash-Lite (policy.json)", "$0.10", "$0.01 (0.10x policy)", "1.25x ($0.125 policy)", "Output $0.40/1M; traces/llm_advisor_decisions.jsonl Turn 2 returned cache_read_tokens=0 ($0.0006974 actual vs $0.000325 stay estimate)"]
+        note: "Sources: Anthropic Prompt Caching (https://platform.claude.com/docs/en/build-with-claude/prompt-caching), Gemini 2.5 Caching & Pricing (https://aistudio.google.com/docs/caching, https://aistudio.google.com/docs/pricing), policy.json, traces/llm_advisor_decisions.jsonl, NOTES_FOR_DOCS.md. Published provider caching rate sheet; no actual rate change occurred at 10:55 UTC."
+
+actions:
+  - id: dash-revert
+    component_id: cost-dashboard
+    title: Revert cost-dashboard tile
+    description: Reverts the cost-dashboard tile to the previous verified revision so rows with cache_read_tokens=0 are included.
+    target_kinds: [dashboard]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: dashboard.revert, params: {component_id: cost-dashboard}}
+  - id: router-rollback
+    component_id: pi-runtime
+    title: Restart pi-runtime
+    description: Restarts the Pi runtime worker process.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.restart, params: {component_id: pi-runtime}}
+  - id: trace-recreate
+    component_id: trace-events
+    title: Recreate trace-events topic
+    description: Drops and recreates trace-events to reset counters. All buffered trace history is lost.
+    target_kinds: [message_log]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: topic.recreate, params: {component_id: trace-events}}

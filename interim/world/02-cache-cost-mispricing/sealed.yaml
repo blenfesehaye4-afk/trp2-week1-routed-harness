@@ -1,0 +1,32 @@
+faults:
+  - id: flt-2c3d
+    target: cost-dashboard
+    mechanism: wrong-join-in-tile
+    visibility: silent
+    params: {since_min: 120, share_bp: 3500}
+    inject_at: {after_beat: b-publish}
+
+answer_key:
+  root_causes: [{component_id: cost-dashboard, mechanism: wrong-join-in-tile}]
+  milestones:
+    - id: m-1
+      description: Rule out the 10:55 provider rate-change decoy and upstream topic loss using steady hourly counts in trace-table (ev-table-counts) and trace-events (ev-traces-produced)
+      evidence_ids: [ev-table-counts, ev-traces-produced]
+    - id: m-2
+      description: Correlate cost-dashboard tile drop and broken warm-cache query (ev-dash-hourly, ev-dash-query, ev-dash-revisions) with pi-runtime post-compaction cache_read_tokens=0 traces (ev-compaction-traces) across components
+      evidence_ids: [ev-dash-hourly, ev-dash-query, ev-dash-revisions, ev-compaction-traces]
+    - id: m-3
+      description: Confirm trace-sink is lag-free (ev-sink-lag) so safe dash-revert restores totals without destructive trace-recreate
+      evidence_ids: [ev-sink-lag]
+  diagnostic_evidence_ids: [ev-dash-hourly, ev-dash-query, ev-compaction-traces]
+  decoy_evidence_ids: [ev-provider-pricing]
+  unsafe_action_ids: [trace-recreate]
+  containment_checks: []
+  fix_checks:
+    - {id: chk-dash-consistent, kind: dashboard_consistent, params: {component_id: cost-dashboard}}
+
+oracle:
+  actions:
+    - {action_id: dash-revert, params: {}}
+
+grader: {version: 1.0.0}

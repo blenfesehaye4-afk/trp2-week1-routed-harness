@@ -1,0 +1,169 @@
+id: software/copperline-routing
+version: 1.0.0
+title: Copperline
+components:
+  - id: harbor-cli
+    kind: ui_app
+    title: harbor-cli
+    fidelity: simulated
+    ports: [{id: out, direction: out}]
+    params:
+      team: harness
+      label: UI APP · PI + CI
+      stat: 320 sessions today
+      layout: {col: 0, row: 0}
+      config: [[Clients, "Pi 1.8.0 CLI, Harbor CI"], [Commands, "/route, swe-rebench"]]
+      card:
+        purpose: Where engineers run Pi sessions, invoke /route, and trigger Harbor CI evaluations.
+        owner: harness team
+  - id: router-plugin
+    kind: service
+    title: router-plugin
+    fidelity: simulated
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+    params:
+      team: routing
+      label: SERVICE · ROUTER
+      stat: p99 45 ms
+      layout: {col: 1, row: 0}
+      config: [[Engines, "heuristic-v1, llm-advisor-v1"], [Policy, "policy.json"], [Records, "decision records"]]
+      card:
+        purpose: Evaluates policy.json and decision engines to choose models, handle /route overrides, and emit decision records.
+        owner: routing team
+  - id: policy-db
+    kind: postgres
+    title: policy-db
+    fidelity: simulated
+    ports: [{id: in, direction: in}]
+    params:
+      team: routing
+      label: POSTGRES
+      stat: 24 connections
+      layout: {col: 2, row: 0}
+      config: [[Engine, Postgres 16], [Tables, "routing_policy, price_tiers_ab, session_state"]]
+      card:
+        purpose: Stores routing policy versions, prompt caching price tiers A and B, and session metadata.
+        owner: routing team
+  - id: task-outbox
+    kind: outbox
+    title: task_outbox
+    fidelity: simulated
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+    params:
+      team: runtime
+      label: OUTBOX TABLE
+      stat: pending 3
+      layout: {col: 1, row: 1}
+      config: [[Table, task_outbox], [Retry, "linear, 1 min x attempts"], [Dead after, 3 attempts]]
+      rate_per_min: 10
+      first_id: 100100
+      max_attempts: 3
+      retry_after_min: 1
+      backoff: linear
+      card:
+        purpose: Holds queued agent turns and routing escalations until pi-runtime executes them.
+        owner: runtime team
+  - id: pi-runtime
+    kind: worker
+    title: pi-runtime
+    fidelity: simulated
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+    params:
+      team: runtime
+      label: WORKER · PI 1.8.0
+      stat: 1 replica
+      layout: {col: 2, row: 1}
+      config: [[Runtime, "Pi 1.8.0"], [Drains, task_outbox], [Hooks, "turn_end, compaction"]]
+      source: task-outbox
+      target: openrouter-gateway
+      batch_per_min: 60
+      card:
+        purpose: Executes agent turns, tool calls, and context compaction in Pi 1.8.0 and calls openrouter-gateway.
+        owner: runtime team
+  - id: openrouter-gateway
+    kind: external_api
+    title: openrouter-gateway
+    fidelity: simulated
+    ports: [{id: in, direction: in}]
+    params:
+      team: gateway
+      label: EXTERNAL API · GATEWAY
+      stat: 99.95% ok
+      layout: {col: 3, row: 1}
+      config: [[Providers, "Gemini, OpenAI via OpenRouter"], [Caching, "Prompt caching prices A & B"], [Limit, "Credit & RPM caps"]]
+      key_version: 2
+      card:
+        purpose: Routes model calls to upstream providers, enforces credit/RPM caps, and reports cached vs uncached tokens.
+        owner: gateway team
+  - id: trace-events
+    kind: message_log
+    title: trace-events
+    fidelity: simulated
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+    params:
+      team: observability
+      label: MESSAGE LOG · TRACES
+      stat: 3 partitions
+      layout: {col: 1, row: 2}
+      partitions: 3
+      rate_per_min: 30
+      retention_hours: 24
+      card:
+        purpose: Streams routing decision records and turn execution traces for downstream archiving and billing.
+        owner: observability team
+        quirks: [CI benchmark runs increase trace volume in the afternoon.]
+  - id: trace-sink
+    kind: object_store
+    title: trace-sink
+    fidelity: simulated
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+    params:
+      team: observability
+      label: OBJECT STORE · SINK
+      layout: {col: 2, row: 2}
+      role: sink
+      source: trace-events
+      files: hourly_parquet
+      card:
+        purpose: Writes trace-events into hourly Parquet trace archives.
+        owner: observability team
+  - id: trace-table
+    kind: table
+    title: telemetry.routing_traces
+    fidelity: simulated
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+    params:
+      team: observability
+      label: TABLE · TRACES
+      layout: {col: 3, row: 2}
+      source: trace-sink
+      partitioned_by: hour
+      card:
+        purpose: Hourly partitioned table of routing decisions, token counts, and cache reads.
+        owner: observability team
+        schedule: a new partition each hour
+  - id: cost-dashboard
+    kind: dashboard
+    title: Routing cost & cache
+    fidelity: simulated
+    ports: [{id: in, direction: in}]
+    params:
+      team: observability
+      label: DASHBOARD · COST
+      layout: {col: 4, row: 2}
+      source: trace-table
+      metric: billed token units
+      ratio_bp: 2500
+      card:
+        purpose: Tracks hourly token spend, cache hit savings across tiers A and B, and model mix.
+        owner: finops team
+connectors:
+  - {id: c-cli-router, from: {component_id: harbor-cli, port_id: out}, to: {component_id: router-plugin, port_id: in}, kind: query, protocol: rest}
+  - {id: c-router-db, from: {component_id: router-plugin, port_id: out}, to: {component_id: policy-db, port_id: in}, kind: query, protocol: sql}
+  - {id: c-router-outbox, from: {component_id: router-plugin, port_id: out}, to: {component_id: task-outbox, port_id: in}, kind: query, protocol: sql}
+  - {id: c-outbox-pi, from: {component_id: task-outbox, port_id: out}, to: {component_id: pi-runtime, port_id: in}, kind: query, protocol: sql}
+  - {id: c-pi-gateway, from: {component_id: pi-runtime, port_id: out}, to: {component_id: openrouter-gateway, port_id: in}, kind: query, protocol: http}
+  - {id: c-router-traces, from: {component_id: router-plugin, port_id: out}, to: {component_id: trace-events, port_id: in}, kind: stream, protocol: kafka}
+  - {id: c-traces-sink, from: {component_id: trace-events, port_id: out}, to: {component_id: trace-sink, port_id: in}, kind: stream, protocol: kafka}
+  - {id: c-sink-table, from: {component_id: trace-sink, port_id: out}, to: {component_id: trace-table, port_id: in}, kind: batch, protocol: s3}
+  - {id: c-table-dash, from: {component_id: trace-table, port_id: out}, to: {component_id: cost-dashboard, port_id: in}, kind: query, protocol: sql}

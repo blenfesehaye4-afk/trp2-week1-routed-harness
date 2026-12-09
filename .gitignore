@@ -4,3 +4,4 @@ __pycache__/
 .env
 *.pyc
 docs/pi-ref/
+interim/world/**/*.zip

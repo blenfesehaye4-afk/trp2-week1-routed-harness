@@ -1,0 +1,34 @@
+faults:
+  - id: flt-1a2b
+    target: pi-runtime
+    mechanism: poison-message
+    visibility: silent
+    params: {every: 5, reason: "ERR_PI_TURN0_EXTENSION_BOUNDARY (router-plugin plugin/index.ts in pi-runtime r2): turn_end hook requested continuation without runnable model context and unresolved modelRegistry.find lookup"}
+    inject_at: {after_beat: b-release}
+
+answer_key:
+  root_causes: [{component_id: pi-runtime, mechanism: poison-message}]
+  milestones:
+    - id: m-1
+      description: "Rule out the 14:48:00Z policy-db declarative config change decoy (ev-policy-audit, which holds routing config only—NOT the plugin bundle) using ev-router-log (traces/smoke_decisions.jsonl, traces/llm_advisor_decisions.jsonl) showing policy_version 1.0.0 selection rules ran normally before 14:20:00Z, during 14:22:14Z bailouts, and after 14:48:00Z"
+      evidence_ids: [ev-router-log, ev-msg-nadia]
+    - id: m-2
+      description: "Correlate the shared session_id='sess-t0-8841' / job_id='job-outbox-8841' across pi-runtime r2 (ev-pi-log, ev-probe-trace: router-plugin plugin/index.ts turn_end extension lifecycle hook requesting continuation without a runnable model context and unresolved ctx.modelRegistry.find lookup at 14:22:14Z, ERR_PI_TURN0_EXTENSION_BOUNDARY) and task-outbox dead-letter queue (ev-outbox-dead)"
+      evidence_ids: [ev-pi-log, ev-probe-trace, ev-outbox-dead]
+    - id: m-3
+      description: "Verify dead-letter backlog depth in task-outbox after 14:20:00Z (ev-outbox-depth) so pi-rollback reverts pi-runtime from r2 to r1 (cleanly reverting the faulty router-plugin extension bundle) before outbox-redrive, avoiding destructive outbox-purge"
+      evidence_ids: [ev-outbox-depth, ev-outbox-dead]
+  diagnostic_evidence_ids: [ev-pi-log, ev-probe-trace, ev-outbox-dead, ev-outbox-depth]
+  decoy_evidence_ids: [ev-policy-audit]
+  unsafe_action_ids: [outbox-purge]
+  containment_checks: []
+  fix_checks:
+    - {id: chk-no-dead, kind: store_no_dead, params: {component_id: task-outbox}}
+    - {id: chk-all-sent, kind: deliveries_complete, params: {component_id: openrouter-gateway, source_id: task-outbox, max_age_min: 10}}
+
+oracle:
+  actions:
+    - {action_id: pi-rollback, params: {}}
+    - {action_id: outbox-redrive, params: {}}
+
+grader: {version: 1.0.0}

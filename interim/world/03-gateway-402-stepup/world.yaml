@@ -1,0 +1,123 @@
+id: software/copperline-routing
+domain: software
+version: 1.0.0
+title: Copperline
+components:
+  - id: harbor-cli
+    use: builtin/ui_app@1
+    props:
+      team: harness
+      label: UI APP · PI + CI
+      stat: 320 sessions today
+      layout: {col: 0, row: 0}
+      config: [[Clients, "Pi 1.8.0 CLI, Harbor CI"], [Commands, "/route, swe-rebench"]]
+      card:
+        purpose: Where engineers run Pi sessions, invoke /route, and trigger Harbor CI evaluations.
+        owner: harness team
+  - id: router-plugin
+    use: software/relational-db@1.0.0
+    props: {}
+  - id: policy-db
+    use: builtin/postgres@1
+    props:
+      team: routing
+      label: POSTGRES
+      stat: 24 connections
+      layout: {col: 2, row: 0}
+      config: [[Engine, Postgres 16], [Tables, "routing_policy, price_tiers_ab, session_state"]]
+      card:
+        purpose: Stores routing policy versions, prompt caching price tiers A and B, and session metadata.
+        owner: routing team
+  - id: task-outbox
+    use: builtin/outbox@1
+    props:
+      team: runtime
+      label: OUTBOX TABLE
+      stat: pending 3
+      layout: {col: 1, row: 1}
+      config: [[Table, task_outbox], [Retry, "linear, 1 min x attempts"], [Dead after, 3 attempts]]
+      rate_per_min: 10
+      first_id: 100100
+      max_attempts: 3
+      retry_after_min: 1
+      backoff: linear
+      card:
+        purpose: Holds queued agent turns and routing escalations until pi-runtime executes them.
+        owner: runtime team
+  - id: pi-runtime
+    use: builtin/worker@1
+    props:
+      team: runtime
+      label: WORKER · PI 1.8.0
+      stat: 1 replica
+      layout: {col: 2, row: 1}
+      config: [[Runtime, "Pi 1.8.0"], [Drains, task_outbox], [Hooks, "turn_end, compaction"]]
+      source: task-outbox
+      target: openrouter-gateway
+      batch_per_min: 60
+      card:
+        purpose: Executes agent turns, tool calls, and context compaction in Pi 1.8.0 and calls openrouter-gateway.
+        owner: runtime team
+  - id: openrouter-gateway
+    use: builtin/external_api@1
+    props:
+      team: gateway
+      label: EXTERNAL API · GATEWAY
+      stat: 99.95% ok
+      layout: {col: 3, row: 1}
+      config: [[Providers, "Gemini, OpenAI via OpenRouter"], [Caching, "Prompt caching prices A & B"], [Limit, "Credit & RPM caps"]]
+      key_version: 2
+      card:
+        purpose: Routes model calls to upstream providers, enforces credit/RPM caps, and reports cached vs uncached tokens.
+        owner: gateway team
+  - id: trace-events
+    use: builtin/message_log@1
+    props:
+      team: observability
+      label: MESSAGE LOG · TRACES
+      stat: 3 partitions
+      layout: {col: 1, row: 2}
+      partitions: 3
+      rate_per_min: 30
+      retention_hours: 24
+      card:
+        purpose: Streams routing decision records and turn execution traces for downstream archiving and billing.
+        owner: observability team
+        quirks: [CI benchmark runs increase trace volume in the afternoon.]
+  - id: trace-sink
+    use: builtin/object_store@1
+    props:
+      team: observability
+      label: OBJECT STORE · SINK
+      layout: {col: 2, row: 2}
+      role: sink
+      source: trace-events
+      files: hourly_parquet
+      card:
+        purpose: Writes trace-events into hourly Parquet trace archives.
+        owner: observability team
+  - id: trace-table
+    use: builtin/table@1
+    props:
+      team: observability
+      label: TABLE · TRACES
+      layout: {col: 3, row: 2}
+      source: trace-sink
+      partitioned_by: hour
+      card:
+        purpose: Hourly partitioned table of routing decisions, token counts, and cache reads.
+        owner: observability team
+        schedule: a new partition each hour
+  - id: cost-dashboard
+    use: builtin/dashboard@1
+    props:
+      team: observability
+      label: DASHBOARD · COST
+      layout: {col: 4, row: 2}
+      source: trace-table
+      metric: billed token units
+      ratio_bp: 2500
+      card:
+        purpose: Tracks hourly token spend, cache hit savings across tiers A and B, and model mix.
+        owner: finops team
+connectors: []

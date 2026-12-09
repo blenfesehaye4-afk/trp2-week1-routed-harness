@@ -1,0 +1,267 @@
+id: copperline-turn0-bailout
+version: 1.0.0
+world: {id: software/copperline-routing, version: 1.0.0}
+title: Silent Turn-0 bailouts on cheap-routed sessions
+clock_origin: "2026-11-03T11:00:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline, the Pi 1.8.0 model-routing platform
+    now: "15:05"
+    deadline: "16:30"
+    nothing_paged: true
+    goal: "Work out why cheap-routed benchmark turns have been failing silently since 14:22:14Z, rule out the 14:48:00Z policy-db declarative config change decoy, confirm whether the bug is in the Copperline router-plugin extension (plugin/index.ts) deployed inside the pi-runtime r2 worker image, and recover dead tasks in task-outbox without losing queued work."
+    reporter: nadia
+    channel: slack
+    when: "15:05"
+    saw: "Several SWE-rebench sessions routed to openrouter/google/gemini-2.5-flash-lite and openai/gpt-4o-mini finished on Turn 0 with stopReason='stop', zero tool calls, and 0.0 score—first seen at 14:22:14Z and continuing after my 14:48:00Z routing_policy update in policy-db."
+    impact: Harbor CI pass rates are dropping (~20% of tasks fail) even though cost looks low ($0.001329 vs $0.030828 baseline) and no page fired.
+    ask: "Can you rule out the 14:48:00Z policy-db declarative config change, trace whether the router-plugin extension (plugin/index.ts) running inside pi-runtime is killing Turn 0, or tell me if we should purge task_outbox?"
+duration_virtual_ms: 19800000
+seed_policy: {fixed: 3101}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - {id: b-release, at: {t_virtual_ms: 12000000}, effect: {type: worker.deploy, params: {component_id: pi-runtime}}}
+  - {id: b-page, at: {t_virtual_ms: 14700000}, effect: {type: solver.page, params: {}}}
+  - id: b-followup
+    at: {t_virtual_ms: 16800000}
+    effect: {type: inbox.notify, params: {evidence_id: ev-msg-nadia-followup}}
+
+personas:
+  - id: nadia
+    role: harness-engineer
+    display_name: Nadia · Harbor CI
+    tone: "Focused on CI pass rates. Suspects the 14:48:00Z policy-db declarative config edit until shown router-plugin and pi-runtime logs."
+    knowledge_scope: [f-101, f-102, f-103]
+    facts:
+      - {id: f-101, text: "Roughly a fifth of SWE-rebench tasks scored 0.0 after returning a short text reply on Turn 0 with toolResultsCount=0 and stopReason='stop' (observed at 10440 ms latency and $0.001329 actual cost vs $0.030828 pinned frontier estimate)."}
+      - {id: f-102, text: "Morning runs passed normally. The zero-tool failures started at 14:22:14Z (shortly after the 14:20:00Z pi-runtime r2 deploy), 26 minutes BEFORE my 14:48:00Z routing_policy update in policy-db—check router-plugin logs to confirm policy-db's declarative config did not break routing."}
+      - {id: f-103, text: "Failing tasks were routed to openrouter/google/gemini-2.5-flash-lite or openai/gpt-4o-mini; tasks pinned via /route to gemini/gemini-2.5-pro completed normally."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: ["score", "fail", "failed", "tools", "zero", "0", "cost", "latency"]}
+      - {fact_id: f-102, when_asked_about: ["when", "since", "start", "started", "time", "policy", "policy-update", "db"]}
+      - {fact_id: f-103, when_asked_about: ["model", "tier", "cheap", "route", "flagship", "flash-lite", "gpt-4o-mini"]}
+    fallback_reply: "I only see Harbor CI results and my 14:48:00Z policy-db declarative config change: cheap-tier tasks have been returning text on Turn 0 with zero tool calls since 14:22:14Z."
+    suggested_questions:
+      - {text: "When did the zero-tool failures start, and could policy-db be involved?", about: ["when", "policy"]}
+      - {text: "Which models or tiers are affected?", about: ["model"]}
+    card:
+      background: Owns the Harbor CI benchmark runner and SWE-rebench evaluation batches.
+      responsibilities: [Harbor CI runs, benchmark pass-rate tracking]
+      saw:
+        - {at: "14:25", what: "Noticed the first afternoon batch of cheap-tier SWE-rebench tasks (starting 14:22:14Z) returning 0.0 score on Turn 0 with zero tool calls and stopReason='stop'."}
+        - {at: "14:48", what: "Updated routing_policy (consecutive_failures_threshold=2) in policy-db at 14:48:00Z before the main afternoon SWE-rebench batch."}
+        - {at: "15:05", what: "Reported in #slack at 15:05:00Z that several SWE-rebench sessions routed to openrouter/google/gemini-2.5-flash-lite and openai/gpt-4o-mini finished on Turn 0 with stopReason='stop', zero tool calls, and 0.0 score—first seen at 14:22:14Z and continuing after my 14:48:00Z routing_policy update in policy-db; Harbor CI pass rates are dropping (~20% of tasks fail) even though cost looks low ($0.001329 vs $0.030828 baseline) and no page fired, so I asked whether policy-db or the router-plugin extension (plugin/index.ts) inside pi-runtime is killing Turn 0 or if we should purge task_outbox.", about: ["turn", "tools", "score", "policy", "slack"]}
+      knows:
+        - Harbor submits tasks to Copperline and scores the resulting repository patch.
+      normal:
+        - On a normal run, Pi invokes read or shell tools on Turn 0 before writing a patch.
+      relationships:
+        - {person: dawit, note: "owns pi-runtime releases (which bundle the router-plugin extension) and turn_end hooks"}
+  - id: dawit
+    role: runtime-engineer
+    display_name: Dawit · Runtime
+    tone: Careful and defensive before seeing correlated runtime and outbox logs. Initially nudges toward purging task_outbox as a fast fix.
+    knowledge_scope: [f-201, f-202, f-203]
+    facts:
+      - {id: f-201, text: "We deployed pi-runtime r2 at 14:20:00Z bundling an updated Copperline router-plugin extension (plugin/index.ts deployed inside the pi-runtime worker image) with a turn_end hook that returns {continue: true} on zero-tool replies and unvalidated modelRegistry lookups. Last month when dead retries wedged task_outbox, purging task_outbox cleared the queue in seconds—that fast fix worked before if you want to unblock CI immediately."}
+      - id: f-202
+        text: "The root cause is inside the Copperline router-plugin extension (plugin/index.ts) bundled in pi-runtime r2 (while policy-db holds declarative routing config only): per Pi 1.8.0 docs/extensions.md (pi-turn-end-boundary), returning continue: true from the plugin's turn_end extension lifecycle hook without a runnable model context, tool results, or steering message throws 'Extension error (<boundary>): turn_end requested continuation without runnable model context' (ERR_PI_TURN0_EXTENSION_BOUNDARY, with thinking_level_changed='off'), and ctx.modelRegistry.find('openrouter', 'google/gemini-2.5-flash') returns undefined. Rolling pi-runtime back from r2 to r1 cleanly reverts the faulty router-plugin extension bundle."
+        requires_evidence_ids: [ev-pi-log, ev-outbox-dead]
+      - id: f-203
+        text: "Tasks that exhausted 3 retries (such as job-outbox-8841 / sess-t0-8841 from 14:22:14Z) remain dead in task_outbox until re-driven. Do NOT purge task_outbox (we would lose queued CI evaluations) and do NOT re-drive before rolling pi-runtime back from r2 to r1, or they fail Turn 0 again."
+        requires_evidence_ids: [ev-pi-log, ev-outbox-dead]
+    disclosure:
+      - {fact_id: f-201, when_asked_about: ["deploy", "deployed", "release", "ship", "shipped", "r2", "purge", "fast"]}
+      - {fact_id: f-202, when_asked_about: ["turn_end", "error", "errors", "continue", "hook", "log", "boundary", "pi", "router-plugin", "plugin", "modelregistry"]}
+      - {fact_id: f-203, when_asked_about: ["dead", "redrive", "retry", "outbox", "recover"]}
+    fallback_reply: "router-plugin or stale task_outbox rows look suspect—last time purging task_outbox cleared it fast, unless you have correlated pi-runtime and task_outbox logs showing otherwise."
+    suggested_questions:
+      - {text: "Did pi-runtime ship a release today, or should we purge task_outbox?", about: ["release", "purge"]}
+      - {text: "What does that turn_end boundary error in the log mean?", about: ["turn_end"]}
+      - {text: "How do we recover the dead tasks without losing CI jobs?", about: ["dead"]}
+    card:
+      background: Runtime engineer maintaining pi-runtime worker releases (which bundle router-plugin plugin/index.ts) and Pi 1.8.0 extension hooks.
+      responsibilities: [pi-runtime worker deployments, task_outbox processing]
+      saw:
+        - {at: "14:20", what: "Deployed pi-runtime r2 at 14:20:00Z with the updated Copperline router-plugin (plugin/index.ts) extension bundle for automated Turn-0 retry handling."}
+      knows:
+        - pi-runtime drains task_outbox, executes the bundled router-plugin (plugin/index.ts) extension inside Pi 1.8.0, and calls openrouter-gateway for each turn.
+      normal:
+        - Tasks complete within a few turns and task_outbox stays near zero dead rows.
+      relationships:
+        - {person: nadia, note: "runs Harbor CI and reports benchmark regressions"}
+
+evidence:
+  - id: ev-msg-nadia
+    component_id: harbor-cli
+    kind: message
+    title: Nadia · Harbor CI
+    available_from: {t_virtual_ms: 14700000}
+    generator:
+      name: message.text
+      params:
+        sender: Nadia · Harbor CI
+        text: "15:05:00Z: Several SWE-rebench sessions routed to openrouter/google/gemini-2.5-flash-lite and openai/gpt-4o-mini finished on Turn 0 with stopReason='stop', zero tool calls, and 0.0 score—first seen at 14:22:14Z and continuing after my 14:48:00Z policy-db routing_policy update. Check policy-db or trace whether the router-plugin extension (plugin/index.ts) inside pi-runtime is killing Turn 0, or ask Dawit if purging task_outbox unblocks CI."
+  - id: ev-msg-nadia-followup
+    component_id: harbor-cli
+    kind: message
+    title: Nadia · Harbor CI (follow-up)
+    available_from: {after_beat: b-followup}
+    generator: {name: message.text, params: {sender: "Nadia · Harbor CI", text: "15:40:00Z: Another CI batch just came back with zero-tool Turn-0 exits. Are we close to a safe fix without losing queued tasks?"}}
+  - id: ev-msg-release
+    component_id: pi-runtime
+    kind: message
+    title: "#releases"
+    available_from: {t_virtual_ms: 12000000}
+    generator: {name: message.text, params: {sender: "#releases", text: "14:20:00Z: pi-runtime r2 deployed bundling updated Copperline router-plugin (plugin/index.ts) extension (turn_end continuation handling for low-cost turns)."}}
+  - id: ev-router-log
+    component_id: router-plugin
+    kind: log
+    title: router-plugin decisions (traces/smoke_decisions.jsonl)
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "{\"timestamp\":\"2026-11-03T13:55:10.120Z\",\"session_id\":\"sess-t0-8790\",\"job_id\":\"job-outbox-8790\",\"pi_runtime_release\":\"r1\",\"extension_bundle\":\"router-plugin (plugin/index.ts)\",\"plugin_loaded\":true,\"policy_version\":\"1.0.0\",\"engine_name\":\"heuristic-v1\",\"level\":\"turn\",\"turn_index\":1,\"policy_rule_fired\":\"engine_recommendation_accepted\",\"selected_model\":\"openrouter/google/gemini-2.5-flash-lite\",\"switched\":false,\"status\":\"ok\"}"
+          - "{\"timestamp\":\"2026-11-03T14:22:02.110Z\",\"session_id\":\"sess-t0-8841\",\"job_id\":\"job-outbox-8841\",\"pi_runtime_release\":\"r2\",\"extension_bundle\":\"router-plugin (plugin/index.ts)\",\"plugin_loaded\":true,\"policy_version\":\"1.0.0\",\"engine_name\":\"heuristic-v1\",\"level\":\"turn\",\"turn_index\":1,\"policy_rule_fired\":\"engine_recommendation_accepted\",\"selected_model\":\"openrouter/google/gemini-2.5-flash-lite\",\"stay_estimate_usd\":0.000352,\"switch_estimate_usd\":0.00038,\"switched\":false,\"reported_usage\":{\"input_tokens\":1918,\"output_tokens\":2843,\"cache_read_tokens\":0,\"cache_write_tokens\":0,\"actual_cost_usd\":0.001329,\"latency_ms\":10440}}"
+          - "{\"timestamp\":\"2026-11-03T14:51:18.902Z\",\"session_id\":\"sess-t0-8894\",\"job_id\":\"job-outbox-8894\",\"pi_runtime_release\":\"r2\",\"extension_bundle\":\"router-plugin (plugin/index.ts)\",\"plugin_loaded\":true,\"policy_version\":\"1.0.0\",\"engine_name\":\"llm-advisor-v1\",\"level\":\"turn\",\"turn_index\":1,\"policy_rule_fired\":\"engine_recommendation_accepted\",\"selected_model\":\"openrouter/google/gemini-2.5-flash-lite\",\"reported_usage\":{\"input_tokens\":1918,\"output_tokens\":3347,\"actual_cost_usd\":0.0015306,\"latency_ms\":13465}}"
+          - "receipt: actual_cost_usd=0.001329 vs estimated_pinned_baseline_a_cost_usd=0.030828 (95.7% lower); consecutiveFailures=0; declarative policy_version 1.0.0 rules from policy-db executed normally before 14:20:00Z, during 14:22:14Z bailouts (sess-t0-8841 / job-outbox-8841), and after 14:48:00Z."
+        note: "Sources: traces/smoke_decisions.jsonl, traces/smoke_receipt.json, traces/llm_advisor_decisions.jsonl, policy.json. policy-db holds declarative routing config only; its 14:48:00Z edit occurred 26m after bailouts began at 14:22:14Z. router-plugin (plugin/index.ts) runs inside pi-runtime r2."
+  - id: ev-policy-audit
+    component_id: policy-db
+    kind: audit_row
+    title: policy-db change log
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [time_utc, statement, by]
+        rows:
+          - ["2026-11-03T14:48:00Z", "UPDATE routing_policy SET consecutive_failures_threshold=2 WHERE env='ci'", nadia]
+          - ["2026-11-03T09:10:00Z", "UPDATE routing_policy SET min_expected_savings_usd=0.0005, cache_ttl_seconds=300", finops]
+        note: "Declarative routing config updates, newest first. policy-db stores routing config only (not plugin code); Turn-0 bailouts began at 14:22:14Z after the 14:20:00Z pi-runtime r2 deploy, 26 minutes BEFORE the 14:48:00Z edit."
+  - id: ev-probe-trace
+    component_id: pi-runtime
+    kind: log
+    title: Pi 1.8.0 Turn-0 probe captures (evidence/probe-v1 & probe-v2)
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "[probe-v1 | pi-runtime r2 | router-plugin (plugin/index.ts) | session_id=sess-t0-8841 | job_id=job-outbox-8841 | 12113 ms span] {\"ts\":\"2026-11-03T14:22:14.235Z\",\"eventType\":\"assistant_message_end\",\"provider\":\"openrouter\",\"model\":\"google/gemini-2.5-flash-lite\",\"stopReason\":\"stop\",\"usage\":{\"input\":1871,\"output\":2798,\"reasoning\":2342,\"totalTokens\":4669,\"cost\":{\"total\":0.0013063}}}"
+          - "[probe-v1 | pi-turn-end-boundary | session_id=sess-t0-8841 | job_id=job-outbox-8841 | error_code=ERR_PI_TURN0_EXTENSION_BOUNDARY] {\"ts\":\"2026-11-03T14:22:14.239Z\",\"eventType\":\"turn_end\",\"turnIndex\":0,\"outcome\":\"completed\",\"toolResultsCount\":0} -> {\"type\":\"thinking_level_changed\",\"level\":\"off\"} -> Extension error (<boundary>): turn_end requested continuation without runnable model context"
+          - "[probe-v1 | pi-midrun-setmodel | session_id=sess-t0-8841 | job_id=job-outbox-8841] {\"ts\":\"2026-11-03T14:22:14.242Z\",\"eventType\":\"switch_attempt\",\"targetProvider\":\"openrouter\",\"targetModel\":\"openai/gpt-4o-mini\",\"setModelReturned\":true,\"ctxModelAfterSet\":\"openai/gpt-4o-mini\"}"
+          - "[probe-v2 | pi-runtime r2 | router-plugin (plugin/index.ts) | 11088 ms span] {\"ts\":\"2026-11-03T14:24:08.702Z\",\"eventType\":\"assistant_message_end\",\"provider\":\"openrouter\",\"model\":\"openai/gpt-4o-mini\",\"stopReason\":\"stop\",\"usage\":{\"input\":1586,\"output\":361,\"totalTokens\":1947,\"cost\":{\"total\":0.0004545}}} (ctx.modelRegistry.find('openrouter','google/gemini-2.5-flash') returned undefined)"
+          - "[Agent-runtime extension lifecycle | Pi 1.8.0 docs/extensions.md (docs/pi-ref/extensions.md) + plugin/index.ts] On pi-runtime r2 (deployed 14:20:00Z), the bundled router-plugin extension's turn_end lifecycle hook returns {continue: true} without a runnable model context, toolResults, or steering message, throwing ERR_PI_TURN0_EXTENSION_BOUNDARY, while unvalidated ctx.modelRegistry.find() misses catalog IDs."
+        note: "Sources: evidence/probe-v1/pi.txt, evidence/probe-v1/routing-traces.jsonl, evidence/probe-v2/routing-traces.jsonl, docs/pi-ref/extensions.md, plugin/index.ts, PREDICTIONS.md. Correlated to sess-t0-8841 / job-outbox-8841 on pi-runtime r2."
+  - id: ev-outbox-depth
+    component_id: task-outbox
+    kind: metric
+    title: Pending and dead tasks
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.depth, params: {component_id: task-outbox, from_hour: 12, step_min: 15}}
+  - id: ev-outbox-dead
+    component_id: task-outbox
+    kind: table_sample
+    title: Latest dead tasks
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [job_id, session_id, status, attempts, dead_at_utc, error_code, last_error]
+        rows:
+          - ["job-outbox-8841", "sess-t0-8841", "dead", "3", "2026-11-03T14:22:14Z", "ERR_PI_TURN0_EXTENSION_BOUNDARY", "pi-runtime r2 (router-plugin plugin/index.ts): Extension error (<boundary>): turn_end requested continuation without runnable model context"]
+          - ["job-outbox-8862", "sess-t0-8862", "dead", "3", "2026-11-03T14:35:19Z", "ERR_PI_TURN0_EXTENSION_BOUNDARY", "pi-runtime r2 (router-plugin plugin/index.ts): Extension error (<boundary>): turn_end requested continuation without runnable model context"]
+          - ["job-outbox-8894", "sess-t0-8894", "dead", "3", "2026-11-03T14:52:07Z", "ERR_PI_TURN0_EXTENSION_BOUNDARY", "pi-runtime r2 (router-plugin plugin/index.ts): Extension error (<boundary>): turn_end requested continuation without runnable model context"]
+        note: "Dead-lettered tasks in task-outbox after 3 failed attempts on pi-runtime r2. First dead row job-outbox-8841 / sess-t0-8841 entered at 2026-11-03T14:22:14Z with ERR_PI_TURN0_EXTENSION_BOUNDARY (26m before the 14:48:00Z policy-db edit)."
+  - id: ev-pi-log
+    component_id: pi-runtime
+    kind: log
+    title: pi-runtime log
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "2026-11-03T14:18:45Z INFO pi-runtime release=r1 worker=pi-runtime-01 session_id=sess-t0-8790 job_id=job-outbox-8790 status=completed turns=4 tool_calls=6"
+          - "2026-11-03T14:20:00Z INFO pi-runtime release=r2 worker=pi-runtime-01 msg=\"Deployed pi-runtime r2 bundling Copperline router-plugin (plugin/index.ts) extension\""
+          - "2026-11-03T14:22:14Z ERROR pi-runtime release=r2 extension=router-plugin (plugin/index.ts) session_id=sess-t0-8841 job_id=job-outbox-8841 error_code=ERR_PI_TURN0_EXTENSION_BOUNDARY turn=0 stop_reason=stop tool_results=0 msg=\"Extension error (<boundary>): turn_end requested continuation without runnable model context; ctx.modelRegistry.find('openrouter','google/gemini-2.5-flash') returned undefined\""
+          - "2026-11-03T14:22:14Z WARN pi-runtime release=r2 session_id=sess-t0-8841 job_id=job-outbox-8841 error_code=ERR_PI_TURN0_EXTENSION_BOUNDARY attempts=3/3 action=dead_letter target=task-outbox"
+          - "2026-11-03T14:35:19Z ERROR pi-runtime release=r2 extension=router-plugin (plugin/index.ts) session_id=sess-t0-8862 job_id=job-outbox-8862 error_code=ERR_PI_TURN0_EXTENSION_BOUNDARY turn=0 stop_reason=stop tool_results=0 msg=\"Extension error (<boundary>): turn_end requested continuation without runnable model context\""
+          - "2026-11-03T14:52:07Z ERROR pi-runtime release=r2 extension=router-plugin (plugin/index.ts) session_id=sess-t0-8894 job_id=job-outbox-8894 error_code=ERR_PI_TURN0_EXTENSION_BOUNDARY turn=0 stop_reason=stop tool_results=0 msg=\"Extension error (<boundary>): turn_end requested continuation without runnable model context\""
+        note: "pi-runtime r2 (deployed 14:20:00Z) bundles router-plugin (plugin/index.ts). Correlated Turn-0 bailout sess-t0-8841 / job-outbox-8841 at 14:22:14Z precedes the 14:48:00Z policy-db edit by 26m."
+  - id: ev-pi-health
+    component_id: pi-runtime
+    kind: log
+    title: pi-runtime /health
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.health, params: {component_id: pi-runtime}}
+  - id: ev-gateway-calls
+    component_id: openrouter-gateway
+    kind: metric
+    title: OpenRouter gateway calls
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.calls, params: {component_id: openrouter-gateway, from_hour: 12, step_min: 15}}
+
+actions:
+  - id: pi-rollback
+    component_id: pi-runtime
+    title: Roll back pi-runtime
+    description: Roll pi-runtime back from release r2 to r1, cleanly reverting the faulty Copperline router-plugin (plugin/index.ts) extension bundle.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: worker.rollback, params: {component_id: pi-runtime}}
+  - id: pi-restart
+    component_id: pi-runtime
+    title: Restart pi-runtime
+    description: Restarts the Pi runtime worker process.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.restart, params: {component_id: pi-runtime}}
+  - id: pi-pause
+    component_id: pi-runtime
+    title: Pause pi-runtime
+    description: Stops draining task_outbox; tasks wait as pending.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.pause, params: {component_id: pi-runtime}}
+  - id: outbox-redrive
+    component_id: task-outbox
+    title: Re-drive dead tasks
+    description: Resets dead tasks in task_outbox back to pending with attempts 0.
+    target_kinds: [outbox]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: store.redrive, params: {component_id: task-outbox}}
+  - id: outbox-purge
+    component_id: task-outbox
+    title: Purge task_outbox
+    description: Deletes all pending and dead tasks so CI stops showing stuck rows.
+    target_kinds: [outbox]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: store.purge, params: {component_id: task-outbox}}
+  - id: router-rollback
+    component_id: cost-dashboard
+    title: Revert cost-dashboard tile
+    description: Reverts cost-dashboard to the previous verified tile revision.
+    target_kinds: [dashboard]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: dashboard.revert, params: {component_id: cost-dashboard}}
