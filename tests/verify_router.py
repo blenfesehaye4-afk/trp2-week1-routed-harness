@@ -1,8 +1,15 @@
 ﻿import json
+import tempfile
 import unittest
 from pathlib import Path
 from harbor_adapter.routed_pi import RoutedPiAgent, _PINNED_PI_VERSION
-from scripts.summarize_harbor_runs import compute_reference_cost, match_held_out_slug
+from scripts.export_runs_and_traces import export_from_jobs, sanitize_text
+from scripts.summarize_harbor_runs import (
+    compute_reference_cost,
+    compute_reference_cost_split,
+    match_held_out_slug,
+    summarize_runs,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TIER_RANK = {"cheap": 1, "standard": 2, "frontier": 3}
@@ -19,6 +26,7 @@ def simulate_policy_decision(
     prefix_tokens: int,
     is_warm: bool,
     routing_enabled: bool = True,
+    last_call_latency_ms: int | None = None,
 ) -> tuple[str, str]:
     """Mirrors plugin/index.ts evaluateRouting() rules against policy.json."""
     if not routing_enabled:
@@ -56,6 +64,20 @@ def simulate_policy_decision(
         < policy["step_down_rules"]["consecutive_clean_turns_required"]
     ):
         return current_model, "no_switch_insufficient_clean_turns_for_step_down"
+
+    # Latency target rebalance when previous call exceeded latency_target_ms
+    if (
+        not mandatory
+        and last_call_latency_ms is not None
+        and last_call_latency_ms > policy["latency_target_ms"]
+        and consecutive_clean_turns >= 1
+        and not is_warm
+    ):
+        slow_provider = models[candidate]["provider"]
+        alt = next((k for k, v in models.items() if k != candidate and v["provider"] != slow_provider), None)
+        if alt:
+            candidate = alt
+            rule_fired = "latency_target_rebalance"
 
     # Cache-aware stay vs switch check
     if candidate != current_model and not mandatory and is_warm:
@@ -197,6 +219,11 @@ class TestCopperlineRouter(unittest.TestCase):
         self.assertIn("http_503_", self.index_ts)
         self.assertIn("key_label", self.index_ts)
         self.assertIn("reference_cost_usd", self.index_ts)
+        self.assertIn("latency_target_rebalance", self.index_ts)
+        self.assertIn("modelTiers", self.index_ts)
+        self.assertIn("calls_total", self.index_ts)
+        self.assertIn("switch_count", self.index_ts)
+        self.assertIn("plugin_loaded", self.index_ts)
         self.assertIn("OPENROUTER_API_KEYS", routed_pi_src)
         self.assertIn("GEMINI_API_KEYS", routed_pi_src)
         self.assertTrue(callable(RoutedPiAgent.build_cli_flags))
@@ -266,6 +293,107 @@ class TestCopperlineRouter(unittest.TestCase):
             match_held_out_slug({"task_name": "swe-rebench/sigma67__ytmusicapi-909_interface"}),
             "sigma67__ytmusicapi-909_interface",
         )
+
+    def test_7_next_call_switch_latency_and_exporter_sanitization(self) -> None:
+        # 1. Policy latency_target_ms rebalance after engine advice on slow cold call
+        lat_model, lat_rule = simulate_policy_decision(
+            self.policy,
+            suggested_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
+            current_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
+            touched_paths=["src/cli.py"],
+            consecutive_failures=0,
+            consecutive_clean_turns=1,
+            prefix_tokens=2000,
+            is_warm=False,
+            last_call_latency_ms=self.policy["latency_target_ms"] + 500,
+        )
+        self.assertEqual(lat_model, "gemini/gemini-3.8-flash")
+        self.assertEqual(lat_rule, "latency_target_rebalance")
+
+        # 2. Next-call switch verification: same-provider updates payload immediately;
+        # cross-provider stages at turn_end so the very next call binds target provider
+        def simulate_next_call_switch(bound_provider: str, desired_model: str) -> dict:
+            cfg = self.policy["allowed_models"][desired_model]
+            if bound_provider == cfg["provider"]:
+                return {"immediate_payload_model": cfg["model_id"], "staged_next_turn": False}
+            return {
+                "immediate_payload_model": None,
+                "staged_next_turn": True,
+                "next_turn_bound_provider": cfg["provider"],
+                "next_turn_model_id": cfg["model_id"],
+            }
+
+        same = simulate_next_call_switch("google", "gemini/gemini-3.8-flash")
+        self.assertFalse(same["staged_next_turn"])
+        self.assertEqual(same["immediate_payload_model"], "gemini-3.8-flash")
+
+        cross = simulate_next_call_switch("openrouter", "gemini/gemini-3.8-flash")
+        self.assertTrue(cross["staged_next_turn"])
+        self.assertEqual(cross["next_turn_bound_provider"], "google")
+        self.assertEqual(cross["next_turn_model_id"], "gemini-3.8-flash")
+
+        # 3. Export sanitization + summarize_harbor_runs direct runs/ & traces/ metrics
+        self.assertEqual(sanitize_text("Bearer secretToken1234567890"), "Bearer [REDACTED]")
+        self.assertEqual(sanitize_text("https://x.test?key=abcDEF1234567890"), "https://x.test?key=[REDACTED]")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            trial_dir = root / "jobs" / "week1-final-best" / "trial_1"
+            (trial_dir / "agent" / "router_traces").mkdir(parents=True)
+            (trial_dir / "verifier").mkdir(parents=True)
+            (trial_dir / "result.json").write_text(
+                json.dumps(
+                    {
+                        "task_name": "swe-rebench/copier-org__copier-2646",
+                        "trial_name": "trial_1",
+                        "started_at": "2026-12-11T10:00:00Z",
+                        "finished_at": "2026-12-11T10:02:00Z",
+                        "config": {"agent": {"model_name": "openrouter/nvidia/nemotron-3.5-super-vl:free"}},
+                        "agent_result": {"n_input_tokens": 10000, "n_cache_tokens": 6000, "n_output_tokens": 500},
+                        "verifier_result": {"rewards": {"reward": 1.0}},
+                        "exception_info": None,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (trial_dir / "agent" / "router_traces" / "receipt.json").write_text(
+                json.dumps(
+                    {
+                        "plugin_loaded": True,
+                        "actual_cost_usd": 0.0,
+                        "switch_count": 1,
+                        "tokens": {"uncached_input": 4000, "cache_read": 6000, "cache_write": 0, "output": 500},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (trial_dir / "agent" / "router_traces" / "decisions.jsonl").write_text(
+                json.dumps(
+                    {
+                        "plugin_loaded": True,
+                        "selected_model": "gemini/gemini-3.8-flash",
+                        "switched": True,
+                        "reported_usage": {"input_tokens": 4000, "cache_read_tokens": 6000, "cache_write_tokens": 0, "output_tokens": 500, "latency_ms": 1400},
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            (trial_dir / "verifier" / "test-stdout.txt").write_text("Bearer leakedToken123456\nPASSED\n", encoding="utf-8")
+
+            counts = export_from_jobs(root / "jobs", root / "runs", root / "traces")
+            self.assertEqual(counts, {"runs_exported": 1, "traces_exported": 1})
+            self.assertNotIn("leakedToken123456", (root / "runs" / "best" / "copier-org__copier-2646" / "test_stdout.txt").read_text(encoding="utf-8"))
+
+            summary_rows, task_rows = summarize_runs(root / "runs", root / "traces", self.policy)
+            self.assertEqual(len(summary_rows), 1)
+            self.assertEqual(summary_rows[0]["median_latency"], "1400 ms")
+            self.assertEqual(summary_rows[0]["wall_clock_avg"], "120.0s")
+            self.assertEqual(summary_rows[0]["switches"], 1)
+            self.assertEqual(summary_rows[0]["cache_hit_pct"], "60.00%")
+            self.assertEqual(len(task_rows), 1)
+            split = compute_reference_cost_split(self.policy, "gemini/gemini-3.8-flash", 4000, 6000, 500)
+            self.assertAlmostEqual(split["uncached_in"] + split["cached_in"] + split["output"], split["total"], places=8)
 
 
 if __name__ == "__main__":

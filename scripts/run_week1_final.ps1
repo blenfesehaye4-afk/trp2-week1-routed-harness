@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("oracle", "smoke", "routed", "baselines", "report", "check-keys")]
+    [ValidateSet("best", "baseline-b", "baseline-a", "oracle", "smoke", "routed", "baselines", "export", "report", "check-keys")]
     [string]$Phase = "oracle",
 
     [ValidateSet("heuristic-v1", "llm-advisor-v1")]
@@ -134,11 +134,20 @@ function Test-TaskAlreadyPassed {
 
     $taskSlug = ($TaskRef -split "/")[-1]
     $roots = @(Join-Path $RepoRoot "jobs\$BatchName")
-    if ($BatchName -eq "week1-final-oracle") {
+    if ($BatchName -eq "week1-final-best" -or $BatchName -eq "week1-final-routed") {
+        $roots += (Join-Path $RepoRoot "jobs\week1-final-best")
+        $roots += (Join-Path $RepoRoot "jobs\week1-final-routed")
+        $roots += (Join-Path $RepoRoot "runs\best\$taskSlug")
+    } elseif ($BatchName -eq "week1-final-baseline-a") {
+        $roots += (Join-Path $RepoRoot "runs\baseline-a\$taskSlug")
+    } elseif ($BatchName -eq "week1-final-baseline-b") {
+        $roots += (Join-Path $RepoRoot "runs\baseline-b\$taskSlug")
+    } elseif ($BatchName -eq "week1-final-oracle") {
         $oracleDirs = Get-ChildItem -Path (Join-Path $RepoRoot "jobs") -Directory -Filter "oracle*" -ErrorAction SilentlyContinue
         foreach ($d in $oracleDirs) {
             $roots += $d.FullName
         }
+        $roots += (Join-Path $RepoRoot "runs\oracle\$taskSlug")
     }
 
     foreach ($root in $roots) {
@@ -160,6 +169,16 @@ function Test-TaskAlreadyPassed {
         }
     }
     return $null
+}
+
+function Invoke-ExportRunsAndTraces {
+    $exportScript = Join-Path $PSScriptRoot "export_runs_and_traces.py"
+    if (Test-Path $exportScript) {
+        & $PythonExe $exportScript | Out-Host
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "export_runs_and_traces.py exited with code $LASTEXITCODE"
+        }
+    }
 }
 
 function Invoke-HarborBatch {
@@ -203,6 +222,7 @@ function Invoke-HarborBatch {
 
         Write-Host "`n=== Running [$BatchName] on $taskRef (env=$EnvType, target=$($targetArgs -join ' ')) ==="
         $exitCode = Invoke-HarborChecked -Arguments $argsList
+        Invoke-ExportRunsAndTraces
         if ($exitCode -ne 0) {
             throw "Harbor run failed for [$BatchName] on $taskRef (exit code $exitCode)."
         }
@@ -338,21 +358,41 @@ switch ($Phase) {
             -ModelName "openrouter/nvidia/nemotron-3.5-super-vl:free" `
             -RouterEngine $RouterEngine
     }
-    "routed" {
+    { $_ -in @("best", "routed") } {
         Test-ProviderKeys
         Invoke-HarborBatch `
-            -BatchName "week1-final-routed" `
+            -BatchName "week1-final-best" `
             -AgentSpec "harbor_adapter.routed_pi:RoutedPiAgent" `
             -TargetTasks $Tasks `
             -ModelName "openrouter/nvidia/nemotron-3.5-super-vl:free" `
             -RouterEngine $RouterEngine
     }
+    "baseline-b" {
+        Test-ProviderKeys
+        Invoke-HarborBatch `
+            -BatchName "week1-final-baseline-b" `
+            -AgentSpec "pi" `
+            -TargetTasks $Tasks `
+            -ModelName "openrouter/nvidia/nemotron-3.5-super-vl:free"
+    }
+    "baseline-a" {
+        Test-ProviderKeys
+        Invoke-HarborBatch `
+            -BatchName "week1-final-baseline-a" `
+            -AgentSpec "pi" `
+            -TargetTasks $Tasks `
+            -ModelName "gemini/gemini-3.8-flash"
+    }
     "baselines" {
         Test-ProviderKeys
-        Invoke-HarborBatch -BatchName "week1-final-baseline-a" -AgentSpec "pi" -TargetTasks $Tasks -ModelName "gemini/gemini-3.8-flash"
         Invoke-HarborBatch -BatchName "week1-final-baseline-b" -AgentSpec "pi" -TargetTasks $Tasks -ModelName "openrouter/nvidia/nemotron-3.5-super-vl:free"
+        Invoke-HarborBatch -BatchName "week1-final-baseline-a" -AgentSpec "pi" -TargetTasks $Tasks -ModelName "gemini/gemini-3.8-flash"
+    }
+    "export" {
+        Invoke-ExportRunsAndTraces
     }
     "report" {
+        Invoke-ExportRunsAndTraces
         $summaryScript = Join-Path $PSScriptRoot "summarize_harbor_runs.py"
         & $PythonExe $summaryScript
         if ($LASTEXITCODE -ne 0) {

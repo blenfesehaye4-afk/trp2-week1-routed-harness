@@ -10,6 +10,7 @@
   prefixTokensEstimate: number;
   currentModel: string;
   availableModels: string[];
+  modelTiers?: Record<string, "cheap" | "standard" | "frontier">;
 }
 
 export interface EngineRecommendation {
@@ -26,13 +27,29 @@ export interface DecisionEngine {
   recommend(input: RoutingContextInput): Promise<EngineRecommendation>;
 }
 
-const CHEAP_MODEL = "openrouter/nvidia/nemotron-3.5-super-vl:free";
-const FRONTIER_MODEL = "gemini/gemini-3.8-flash";
+const DEFAULT_CHEAP_MODEL = "openrouter/nvidia/nemotron-3.5-super-vl:free";
+const DEFAULT_FRONTIER_MODEL = "gemini/gemini-3.8-flash";
+
+function pickEngineModel(
+  input: RoutingContextInput,
+  tier: "cheap" | "frontier",
+  fallback: string
+): string {
+  if (input.modelTiers) {
+    const match = input.availableModels.find((m) => input.modelTiers?.[m] === tier);
+    if (match) return match;
+  }
+  return input.availableModels.includes(fallback)
+    ? fallback
+    : (input.availableModels[0] ?? fallback);
+}
 
 export class HeuristicFeatureEngine implements DecisionEngine {
   public readonly name = "heuristic-v1";
 
   async recommend(input: RoutingContextInput): Promise<EngineRecommendation> {
+    const cheapModel = pickEngineModel(input, "cheap", DEFAULT_CHEAP_MODEL);
+    const frontierModel = pickEngineModel(input, "frontier", DEFAULT_FRONTIER_MODEL);
     const inputsSummary = {
       level: input.level,
       turnIndex: input.turnIndex,
@@ -49,7 +66,7 @@ export class HeuristicFeatureEngine implements DecisionEngine {
         );
       return {
         engineName: this.name,
-        suggestedModel: looksComplex ? FRONTIER_MODEL : CHEAP_MODEL,
+        suggestedModel: looksComplex ? frontierModel : cheapModel,
         suggestedEffort: looksComplex ? "high" : "low",
         confidence: 0.78,
         reason: looksComplex
@@ -66,7 +83,7 @@ export class HeuristicFeatureEngine implements DecisionEngine {
     ) {
       return {
         engineName: this.name,
-        suggestedModel: FRONTIER_MODEL,
+        suggestedModel: frontierModel,
         suggestedEffort: "high",
         confidence: 0.91,
         reason: `Session struggle detected (failures=${input.consecutiveFailures}, maxFileEdits=${input.maxEditsOnSingleFile}, stalledTurns=${input.turnsWithoutProgress}).`,
@@ -77,17 +94,17 @@ export class HeuristicFeatureEngine implements DecisionEngine {
     if (input.consecutiveFailures === 1 || input.prefixTokensEstimate > 20000) {
       return {
         engineName: this.name,
-        suggestedModel: FRONTIER_MODEL,
+        suggestedModel: frontierModel,
         suggestedEffort: "high",
         confidence: 0.74,
-        reason: "Single failure or >20K context suggests escalation to Model A (gemini/gemini-3.8-flash).",
+        reason: `Single failure or >20K context suggests escalation to ${frontierModel}.`,
         inputsSummary,
       };
     }
 
     return {
       engineName: this.name,
-      suggestedModel: CHEAP_MODEL,
+      suggestedModel: cheapModel,
       suggestedEffort: "low",
       confidence: 0.82,
       reason: "Routine turn with no failure signals; cheap tier is sufficient.",
@@ -100,6 +117,8 @@ export class LlmAdvisorEngine implements DecisionEngine {
   public readonly name = "llm-advisor-v1";
 
   async recommend(input: RoutingContextInput): Promise<EngineRecommendation> {
+    const cheapModel = pickEngineModel(input, "cheap", DEFAULT_CHEAP_MODEL);
+    const frontierModel = pickEngineModel(input, "frontier", DEFAULT_FRONTIER_MODEL);
     const rawKeys = Array.from(
       new Set(
         [
@@ -121,10 +140,10 @@ export class LlmAdvisorEngine implements DecisionEngine {
     if (rawKeys.length === 0) {
       return {
         engineName: this.name,
-        suggestedModel: FRONTIER_MODEL,
+        suggestedModel: frontierModel,
         suggestedEffort: "high",
         confidence: 0.4,
-        reason: "OPENROUTER_API_KEY/OPENROUTER_API_KEYS missing for LLM advisor; defaulting to Model A.",
+        reason: "OPENROUTER_API_KEY/OPENROUTER_API_KEYS missing for LLM advisor; defaulting to higher tier.",
         inputsSummary,
       };
     }
@@ -191,12 +210,12 @@ export class LlmAdvisorEngine implements DecisionEngine {
       };
 
       const modelMap: Record<string, string> = {
-        cheap: CHEAP_MODEL,
-        standard: FRONTIER_MODEL,
-        frontier: FRONTIER_MODEL,
+        cheap: cheapModel,
+        standard: frontierModel,
+        frontier: frontierModel,
       };
 
-      const suggestedModel = modelMap[parsed.tier ?? "frontier"] ?? FRONTIER_MODEL;
+      const suggestedModel = modelMap[parsed.tier ?? "frontier"] ?? frontierModel;
       const suggestedEffort =
         parsed.effort === "low" || parsed.effort === "medium" || parsed.effort === "high"
           ? parsed.effort
@@ -217,7 +236,7 @@ export class LlmAdvisorEngine implements DecisionEngine {
     } catch (err) {
       return {
         engineName: this.name,
-        suggestedModel: FRONTIER_MODEL,
+        suggestedModel: frontierModel,
         suggestedEffort: "high",
         confidence: 0.35,
         reason: `LLM advisor fallback (${err instanceof Error ? err.message : "error"}).`,

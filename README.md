@@ -1,50 +1,56 @@
 # Copperline Pi Model-Routing Harness (`trp2-week1-routed-harness`)
 
-Harbor-compatible Pi (`1.8.0`) extension, policy engine, and evaluation harness for `$0` two-provider model routing across **OpenRouter (`:free`)** and **Google AI Studio (`gemini`)**.
+Harbor-compatible Pi (`1.8.0`) model-routing extension, policy engine, and held-out evaluation suite routing across **two distinct providers at `$0` actual spend**: OpenRouter `:free` (`openrouter/nvidia/nemotron-3.5-super-vl:free`) and Google AI Studio free tier (`gemini/gemini-3.8-flash`).
 
-## Key Documents & Deliverables
+## Pinned Versions & Adapter
 
-- **[docs/MODEL_RECOMMENDATION.md](docs/MODEL_RECOMMENDATION.md)** — Recommended `$0` two-provider pair (`openrouter/nvidia/nemotron-3.5-super-vl:free` vs. `gemini/gemini-3.8-flash`), `>= 3x` published reference price spreads checked `2026-12-11`, empirical evidence, and observed rate limits.
-- **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — ~1-page architecture overview, Mermaid lifecycle diagram, `413`/`429`/`503`/`401`/`402`/`403`/`404` error-handling matrix, `$0` actual vs. published reference spend accounting, and `key_label` replay logging.
-- **[PREDICTIONS.md](PREDICTIONS.md)** — Calibrated failure hypotheses and pre-final benchmark predictions.
-- **[interim/](interim/ADMISSION.md)** — Interim Week 1 world admissions ([ADMISSION.md](interim/ADMISSION.md), [PLAYS.md](interim/PLAYS.md), [SOURCES.md](interim/SOURCES.md), [world.yaml](interim/world/world.yaml)).
-- **[scripts/run_week1_final.ps1](scripts/run_week1_final.ps1)** & **[scripts/summarize_harbor_runs.py](scripts/summarize_harbor_runs.py)** — Pre-flight key check, Harbor Docker evaluation runner, and 5-task summary script.
+- **Pinned Pi:** `@earendil-works/pi-coding-agent@1.8.0`
+- **Pinned Harbor:** `0.28.0`
+- **Agent Adapter:** `harbor_adapter.routed_pi:RoutedPiAgent` ([harbor_adapter/routed_pi.py](harbor_adapter/routed_pi.py))
 
-## Core Harness Files
+## Quickstart Commands
 
-- [policy.json](policy.json) — Routing policy (`actual_billing_mode: "free_tier_zero_usd"`, reference pricing, sensitive-path floors, step-up/down thresholds, cache-hold rules, and provider soft budgets).
-- [plugin/index.ts](plugin/index.ts) & [plugin/engines.ts](plugin/engines.ts) — Pi routing extension (`heuristic-v1` and `llm-advisor-v1`), `turn_end` cross-provider pre-staging, error recovery, and `decisions.jsonl` / `receipt.json` trace emission.
-- [harbor_adapter/routed_pi.py](harbor_adapter/routed_pi.py) — Harbor `BaseAgent` / `Pi` adapter (`harbor_adapter.routed_pi:RoutedPiAgent`) forwarding keys and mounting the extension inside containers.
-- [tests/verify_router.py](tests/verify_router.py) — Unit tests for policy math, error guardrails, key rotation labels, adapter wiring, and Harbor summary accounting.
+### 1. Install the plugin into pinned Pi (`1.8.0`) in one command
+```bash
+npm install -g @earendil-works/pi-coding-agent@1.8.0 && pi --extension ./plugin/index.ts
+```
 
-## Reproduction Steps (Windows PowerShell)
+### 2. Run Baseline A, Baseline B, or Best through Harbor on `HELDOUT.md`
 
-1. **Export API keys** (never commit keys or `.env` files; comma-separated `*_API_KEYS` enables multi-key rotation):
+Export your keys in PowerShell first (never commit keys or `.env` files; comma-separated `*_API_KEYS` is also supported):
+```powershell
+$env:OPENROUTER_API_KEY = "..."
+$env:GEMINI_API_KEY = "..."
+```
 
-   ```powershell
-   $env:OPENROUTER_API_KEY = "..."
-   $env:GEMINI_API_KEY = "..."
-   ```
+Single commands for preflight, each benchmark system across the 5 held-out tasks, and final summary:
+```powershell
+# Preflight provider keys + unit tests
+powershell -ExecutionPolicy Bypass -File scripts\run_week1_final.ps1 -Phase check-keys
+.venv\Scripts\python.exe -B -m unittest -v tests\verify_router.py
 
-2. **Run local unit tests & verify key health** (pre-flight check runs before any Docker boot):
+# Baseline A (pinned gemini/gemini-3.8-flash)
+powershell -ExecutionPolicy Bypass -File scripts\run_week1_final.ps1 -Phase baseline-a
 
-   ```powershell
-   .venv\Scripts\python.exe -B -m unittest -v tests\verify_router.py
-   powershell -ExecutionPolicy Bypass -File scripts\run_week1_final.ps1 -Phase check-keys
-   ```
+# Baseline B (pinned openrouter/nvidia/nemotron-3.5-super-vl:free)
+powershell -ExecutionPolicy Bypass -File scripts\run_week1_final.ps1 -Phase baseline-b
 
-3. **Run Harbor evaluation on the 5 official held-out SWE-rebench tasks** (`copier-org__copier-2646`, `nesquena__hermes-webui-330_interface`, `pyinfra-dev__pyinfra-1679_interface`, `olofk__fusesoc-776_interface`, `sigma67__ytmusicapi-909_interface`):
+# Best (Copperline routed heuristic-v1 across both providers)
+powershell -ExecutionPolicy Bypass -File scripts\run_week1_final.ps1 -Phase best
 
-   ```powershell
-   # 1. Oracle sanity baselines (skips tasks already completed with reward = 1.0)
-   powershell -ExecutionPolicy Bypass -File scripts\run_week1_final.ps1 -Phase oracle
+# Export sanitized runs/ + traces/ and print RESULTS summary metrics
+powershell -ExecutionPolicy Bypass -File scripts\run_week1_final.ps1 -Phase report
+```
 
-   # 2. Single-task live smoke validation
-   powershell -ExecutionPolicy Bypass -File scripts\run_week1_final.ps1 -Phase smoke
+## Documentation & Deliverables
 
-   # 3. Full 5-task routed evaluation
-   powershell -ExecutionPolicy Bypass -File scripts\run_week1_final.ps1 -Phase routed
+- **[POLICY.md](POLICY.md)** — Versioned human-readable routing policy matching [policy.json](policy.json) rule-for-rule.
+- **[DESIGN.md](DESIGN.md)** — <= 2-page technical architecture: engines, Level 1/2 routing, cache & switch-cost math, compaction reset, next-call switch verification, and `413`/`429`/`503`/`401-404` guardrails.
+- **[HELDOUT.md](HELDOUT.md)** — Locked 5 official held-out SWE-rebench task IDs (`copier-org__copier-2646`, `nesquena__hermes-webui-330_interface`, `pyinfra-dev__pyinfra-1679_interface`, `olofk__fusesoc-776_interface`, `sigma67__ytmusicapi-909_interface`).
+- **[PREDICTIONS.md](PREDICTIONS.md)** & **[interim/](interim/ADMISSION.md)** — Frozen Week 1 Interim world admissions, sources, plays, and Brier-scored predictions.
+- **[docs/MODEL_RECOMMENDATION.md](docs/MODEL_RECOMMENDATION.md)** & **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — Supporting model-selection justification, observed rate-limit tables, and Mermaid lifecycle diagram.
 
-   # 4. Generate Markdown summary table across jobs/
-   .venv\Scripts\python.exe scripts\summarize_harbor_runs.py
-   ```
+## Credits & Authorship
+
+- **Our work:** Routing extension ([plugin/index.ts](plugin/index.ts), [plugin/engines.ts](plugin/engines.ts)), policy specification ([policy.json](policy.json), [POLICY.md](POLICY.md)), Harbor integration ([harbor_adapter/routed_pi.py](harbor_adapter/routed_pi.py)), test suite ([tests/verify_router.py](tests/verify_router.py)), runner/exporter/summary tooling ([scripts/](scripts/run_week1_final.ps1)), and design/interim documentation.
+- **Third-party upstream tools & benchmarks:** `@earendil-works/pi-coding-agent` (Pi coding agent runtime), `harbor` (`harborframework.com`, evaluation harness), and `swe-rebench` held-out software engineering tasks.

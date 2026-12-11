@@ -167,10 +167,14 @@ export default function routedHarnessExtension(pi: any) {
   const fileEditCounts = new Map<string, number>();
 
   let lastCallTimestampMs: number | null = null;
+  let lastCallLatencyMs: number | null = null;
+  let requestStartMs: number | null = null;
   let lastKnownPrefixTokens = 1500;
   let compactionResetPending = false;
   let cumulativeCostUsd = 0;
   let cumulativeReferenceCostUsd = 0;
+  let callsTotal = 0;
+  let switchCount = 0;
   let turn0RecoveryAttempted = false;
   let turn0BailoutEscalated = false;
   let openrouterMaxTokensCap: number | null = null;
@@ -518,6 +522,9 @@ export default function routedHarnessExtension(pi: any) {
         : lastKnownPrefixTokens;
 
     const maxEditsOnSingleFile = Math.max(0, ...Array.from(fileEditCounts.values()));
+    const modelTiers = Object.fromEntries(
+      Object.entries(policy.allowed_models).map(([k, cfg]) => [k, cfg.tier])
+    ) as Record<string, "cheap" | "standard" | "frontier">;
     const input: RoutingContextInput = {
       level,
       turnIndex,
@@ -530,6 +537,7 @@ export default function routedHarnessExtension(pi: any) {
       prefixTokensEstimate: prefixTokens,
       currentModel,
       availableModels: Object.keys(policy.allowed_models),
+      modelTiers,
     };
 
     const advice = await engine.recommend(input);
@@ -670,6 +678,30 @@ export default function routedHarnessExtension(pi: any) {
       }
     }
 
+    // 5d. Enforce latency target when previous call exceeded latency_target_ms
+    if (
+      !mandatoryOverride &&
+      lastCallLatencyMs !== null &&
+      lastCallLatencyMs > policy.latency_target_ms &&
+      consecutiveCleanTurns >= 1 &&
+      !isCacheWarm
+    ) {
+      const slowProvider = policy.allowed_models[candidateModel]?.provider;
+      const fasterAlt = Object.entries(policy.allowed_models).find(
+        ([k, cfg]) =>
+          k !== candidateModel &&
+          cfg.provider !== slowProvider &&
+          !isProviderInCooldown(cfg.provider, now) &&
+          hasRemainingSoftBudget(cfg.provider) &&
+          TIER_RANK[cfg.tier] >= (requiredTier ? TIER_RANK[requiredTier] : 1)
+      );
+      if (fasterAlt) {
+        candidateModel = fasterAlt[0];
+        candidateEffort = fasterAlt[1].default_effort;
+        ruleFired = "latency_target_rebalance";
+      }
+    }
+
     // 6. Price the switch against the warm cache
     const costs = estimateCallCosts(currentModel, candidateModel, prefixTokens, isCacheWarm);
     if (
@@ -746,6 +778,7 @@ export default function routedHarnessExtension(pi: any) {
   // Route right before the outgoing provider request so model changes take effect on the NEXT call
   pi.on("before_provider_request", async (event: any, ctx: any) => {
     turnIndex += 1;
+    requestStartMs = Date.now();
     const messages = event?.messages ?? event?.payload?.messages;
     if (Array.isArray(messages)) {
       const approxChars = JSON.stringify(messages).length;
@@ -792,6 +825,7 @@ export default function routedHarnessExtension(pi: any) {
       currentModel = stayModel;
       currentEffort = decision.selected_effort;
       compactionResetPending = false;
+      callsTotal += 1;
       modelTurnCounts.set(currentModel, (modelTurnCounts.get(currentModel) ?? 0) + 1);
       providerRequestCounts.set(
         boundProvider,
@@ -828,6 +862,8 @@ export default function routedHarnessExtension(pi: any) {
     currentModel = desiredModel;
     currentEffort = desiredEffort;
     compactionResetPending = false;
+    callsTotal += 1;
+    if (decision.switched) switchCount += 1;
     modelTurnCounts.set(currentModel, (modelTurnCounts.get(currentModel) ?? 0) + 1);
 
     // Resolve the Model object from ctx.modelRegistry before calling pi.setModel(model)
@@ -1062,7 +1098,21 @@ export default function routedHarnessExtension(pi: any) {
     lastHttpStatus = null;
     lastHttpRetryAfterSec = null;
 
+    const latencyMs =
+      Number(msg.durationMs ?? 0) > 0
+        ? Number(msg.durationMs)
+        : requestStartMs !== null
+          ? Math.max(1, Date.now() - requestStartMs)
+          : 0;
+    lastCallLatencyMs = latencyMs > 0 ? latencyMs : null;
+    requestStartMs = null;
+
     if (pendingDecision) {
+      if (!pendingDecision.task_outcome) {
+        pendingDecision.task_outcome = isErrorStop
+          ? "error"
+          : String(msg.stopReason ?? "completed");
+      }
       pendingDecision.reported_usage = {
         input_tokens: inTok,
         output_tokens: outTok,
@@ -1070,7 +1120,7 @@ export default function routedHarnessExtension(pi: any) {
         cache_write_tokens: cWrite,
         actual_cost_usd: actualCostUsd,
         reference_cost_usd: referenceCostUsd,
-        latency_ms: Number(msg.durationMs ?? 0),
+        latency_ms: latencyMs,
       };
       appendTrace(tracePath, pendingDecision);
       pendingDecision = null;
@@ -1365,13 +1415,18 @@ export default function routedHarnessExtension(pi: any) {
 
     const receipt = {
       type: "routing_receipt",
+      plugin_loaded: true,
       policy_version: policy.policy_version,
       actual_billing_mode: policy.actual_billing_mode ?? "standard",
       engine_name: engine.name,
+      calls_total: callsTotal,
+      switch_count: switchCount,
       model_mix_turns: Object.fromEntries(modelTurnCounts),
       actual_cost_usd: Number(cumulativeCostUsd.toFixed(6)),
       reference_cost_usd: Number(cumulativeReferenceCostUsd.toFixed(6)),
       estimated_pinned_baseline_a_cost_usd: estimatedBaselineAReferenceCostUsd,
+      estimated_pinned_baseline_a_note:
+        "Estimated counterfactual published reference cost if pinned to Baseline A; actual_cost_usd is $0 under free_tier_zero_usd.",
       estimated_savings_usd: Number(
         (estimatedBaselineAReferenceCostUsd - cumulativeReferenceCostUsd).toFixed(6)
       ),
