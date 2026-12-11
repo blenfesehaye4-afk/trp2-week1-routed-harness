@@ -152,6 +152,7 @@ function Test-TaskAlreadyPassed {
         $roots += (Join-Path $RepoRoot "runs\oracle\$taskSlug")
     }
 
+    $candidates = @()
     foreach ($root in $roots) {
         if (-not (Test-Path $root)) { continue }
         $resultFiles = Get-ChildItem -Path $root -Recurse -Filter "result.json" -ErrorAction SilentlyContinue
@@ -161,26 +162,37 @@ function Test-TaskAlreadyPassed {
                 if (-not $data.PSObject.Properties["trial_name"]) { continue }
                 $haystack = "$($data.task_name) $($data.trial_name) $($data.task_id.path) $($data.config.task.path)"
                 if ($haystack -notmatch [regex]::Escape($taskSlug)) { continue }
-                if ($null -ne $data.exception_info) { continue }
-                if ($null -eq $data.verifier_result -or $null -eq $data.verifier_result.rewards -or $null -eq $data.verifier_result.rewards.reward) { continue }
-                $parentJobResult = Join-Path $rf.Directory.Parent.FullName "result.json"
-                if (Test-Path $parentJobResult) {
-                    $jobData = Get-Content $parentJobResult -Raw | ConvertFrom-Json
-                    if ($null -ne $jobData.stats -and [int]$jobData.stats.n_errored_trials -ne 0) {
-                        continue
-                    }
+                $hasJobParent = Test-Path (Join-Path $rf.Directory.Parent.FullName "result.json")
+                $candidates += [PSCustomObject]@{
+                    StartedAt    = [string]$data.started_at
+                    HasJobParent = if ($hasJobParent) { 1 } else { 0 }
+                    LastWriteUtc = $rf.LastWriteTimeUtc
+                    File         = $rf
+                    Data         = $data
                 }
-                $reward = [double]($data.verifier_result.rewards.reward)
-                if ($BatchName -eq "week1-final-oracle" -and $reward -lt 1.0) {
-                    continue
-                }
-                return $rf.FullName
             } catch {
                 continue
             }
         }
     }
-    return $null
+
+    if ($candidates.Count -eq 0) { return $null }
+    $latest = $candidates | Sort-Object StartedAt, HasJobParent, LastWriteUtc -Descending | Select-Object -First 1
+    $data = $latest.Data
+    if ($null -ne $data.exception_info) { return $null }
+    if ($null -eq $data.verifier_result -or $null -eq $data.verifier_result.rewards -or $null -eq $data.verifier_result.rewards.reward) { return $null }
+    $parentJobResult = Join-Path $latest.File.Directory.Parent.FullName "result.json"
+    if (Test-Path $parentJobResult) {
+        try {
+            $jobData = Get-Content $parentJobResult -Raw | ConvertFrom-Json
+            if ($null -ne $jobData.stats -and [int]$jobData.stats.n_errored_trials -ne 0) {
+                return $null
+            }
+        } catch {
+            return $null
+        }
+    }
+    return $latest.File.FullName
 }
 
 function Invoke-ExportRunsAndTraces {
