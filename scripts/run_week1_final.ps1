@@ -341,7 +341,7 @@ function Test-ProviderKeys {
                 max_tokens = 16
             } | ConvertTo-Json -Depth 4
             try {
-                $resp = Invoke-WebRequest -Uri "https://api.kilo.ai/api/gateway/chat/completions" -Method Post -Headers $headers -ContentType "application/json" -Body $payload -TimeoutSec 25 -UseBasicParsing
+                $resp = Invoke-WebRequest -Uri "https://api.kilo.ai/api/gateway/chat/completions" -Method Post -Headers $headers -ContentType "application/json" -Body $payload -TimeoutSec 45 -UseBasicParsing
                 $status = [int]$resp.StatusCode
                 if ($status -eq 200) {
                     Write-Host "PASS [kilo] $($entry.label): HTTP $status (model=$kiloModel, public_unauth=$($null -eq $entry.key))"
@@ -362,6 +362,8 @@ function Test-ProviderKeys {
 
     if ($CheckGemini) {
         $gemPool = Get-UniqueKeyPool -Prefix "gemini" -PoolEnv $env:GEMINI_API_KEYS -SingleEnv $env:GEMINI_API_KEY
+        $gemSuccess = 0
+        $firstHealthyGemKey = $null
         foreach ($entry in $gemPool) {
             $payload = @{
                 contents = @(@{ parts = @(@{ text = "ok" }) })
@@ -369,21 +371,30 @@ function Test-ProviderKeys {
             } | ConvertTo-Json -Depth 5
             try {
                 # Never log the URL containing ?key=...
-                $resp = Invoke-WebRequest -Uri "https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=$($entry.key)" -Method Post -ContentType "application/json" -Body $payload -TimeoutSec 20 -UseBasicParsing
+                $resp = Invoke-WebRequest -Uri "https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=$($entry.key)" -Method Post -ContentType "application/json" -Body $payload -TimeoutSec 45 -UseBasicParsing
                 $status = [int]$resp.StatusCode
                 if ($status -eq 200) {
+                    $gemSuccess += 1
+                    if (-not $firstHealthyGemKey) { $firstHealthyGemKey = $entry.key }
                     Write-Host "PASS [gemini] $($entry.label): HTTP $status (model=$geminiModel, generate_probe=True)"
                 } else {
-                    Write-Host "FAIL [gemini] $($entry.label): HTTP $status"
-                    $failed = $true
+                    Write-Host "WARN [gemini] $($entry.label): HTTP $status (will pass if another key succeeds)"
                 }
             } catch {
                 $status = 0
                 if ($_.Exception.Response) {
                     $status = [int]$_.Exception.Response.StatusCode
                 }
-                Write-Host "FAIL [gemini] $($entry.label): HTTP $status (Gemini key check failed)"
-                $failed = $true
+                Write-Host "WARN [gemini] $($entry.label): HTTP $status ($($_.Exception.Message))"
+            }
+        }
+        if ($gemSuccess -lt 1) {
+            Write-Host "FAIL [gemini] 0/$($gemPool.Count) Gemini keys returned HTTP 200."
+            $failed = $true
+        } else {
+            $env:GEMINI_API_KEY = $firstHealthyGemKey
+            if ($gemSuccess -lt $gemPool.Count) {
+                Write-Host "PASS [gemini] $gemSuccess/$($gemPool.Count) key(s) healthy; continuing with healthy key(s)."
             }
         }
     }

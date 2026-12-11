@@ -210,8 +210,8 @@ function Invoke-SupervisedPhase {
 
 function Wait-GeminiReadiness {
     param(
-        [int]$MaxAttempts = 20,
-        [int]$PollSeconds = 60
+        [int]$MaxAttempts = 60,
+        [int]$PollSeconds = 120
     )
 
     Write-SupervisorLog "================ GEMINI READINESS GATE (check-keys: up to $MaxAttempts attempts every ${PollSeconds}s) ================"
@@ -260,13 +260,13 @@ try {
         Invoke-SupervisedPhase -PhaseName "baseline-b" -MaxAttempts 4 -BackoffSeconds 30 -ExtraRunnerArgs @("-SkipKeyCheck")
     }
     if ($StartIndex -le 2) {
-        $null = Wait-GeminiReadiness -MaxAttempts 20 -PollSeconds 60
+        $null = Wait-GeminiReadiness -MaxAttempts 60 -PollSeconds 120
         $GeminiChecked = $true
         Invoke-SupervisedPhase -PhaseName "best" -MaxAttempts 4 -BackoffSeconds 60
     }
     if ($StartIndex -le 3) {
         if (-not $GeminiChecked) {
-            $null = Wait-GeminiReadiness -MaxAttempts 20 -PollSeconds 60
+            $null = Wait-GeminiReadiness -MaxAttempts 60 -PollSeconds 120
         }
         Invoke-SupervisedPhase -PhaseName "baseline-a" -MaxAttempts 4 -BackoffSeconds 60
     }
