@@ -43,7 +43,7 @@ def resolve_model_cfg(policy: dict[str, Any], model_name: str) -> dict[str, Any]
         return models[model_name]
     if model_name:
         normalized = model_name
-        for prefix in ("openai/", "harbor-endpoint/"):
+        for prefix in ("openai/", "harbor-endpoint/", "kilo/"):
             if normalized.startswith(prefix):
                 normalized = normalized[len(prefix):]
         for key, candidate in models.items():

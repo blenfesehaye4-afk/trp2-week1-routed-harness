@@ -234,9 +234,12 @@ function Invoke-HarborBatch {
 }
 
 function Initialize-PrimarySingleKeys {
-    if (-not $env:REQUESTY_API_KEY -and $env:REQUESTY_API_KEYS) {
-        $first = ($env:REQUESTY_API_KEYS -split "," | ForEach-Object { $_.Trim().Trim('"').Trim("'") } | Where-Object { $_ } | Select-Object -First 1)
-        if ($first) { $env:REQUESTY_API_KEY = ($first -replace "^(?i)bearer\s+", "") }
+    if (-not $env:KILO_API_KEY -and $env:KILO_API_KEYS) {
+        $first = ($env:KILO_API_KEYS -split "," | ForEach-Object { $_.Trim().Trim('"').Trim("'") } | Where-Object { $_ -and $_.ToLower() -ne "public" } | Select-Object -First 1)
+        if ($first) { $env:KILO_API_KEY = ($first -replace "^(?i)bearer\s+", "") }
+    }
+    if (-not $env:KILO_API_KEY) {
+        $env:KILO_API_KEY = "public"
     }
     if (-not $env:GEMINI_API_KEY -and $env:GEMINI_API_KEYS) {
         $first = ($env:GEMINI_API_KEYS -split "," | ForEach-Object { $_.Trim().Trim('"').Trim("'") } | Where-Object { $_ } | Select-Object -First 1)
@@ -246,147 +249,116 @@ function Initialize-PrimarySingleKeys {
 
 function Assert-ProviderKeys {
     Initialize-PrimarySingleKeys
-    $hasRq = [bool]($env:REQUESTY_API_KEY -or $env:REQUESTY_API_KEYS)
     $hasGem = [bool]($env:GEMINI_API_KEY -or $env:GEMINI_API_KEYS)
-    if (-not $hasRq) { throw "Missing REQUESTY_API_KEY or REQUESTY_API_KEYS in environment." }
     if (-not $hasGem) { throw "Missing GEMINI_API_KEY or GEMINI_API_KEYS in environment." }
+}
+
+function Get-UniqueKeyPool {
+    param(
+        [string]$Prefix,
+        [string]$PoolEnv,
+        [string]$SingleEnv,
+        [bool]$IgnorePublic = $false
+    )
+
+    $seen = @{}
+    $pool = @()
+    $rawItems = @()
+    if ($PoolEnv) { $rawItems += ($PoolEnv -split ",") }
+    if ($SingleEnv) { $rawItems += $SingleEnv }
+
+    foreach ($item in $rawItems) {
+        $cleaned = ($item -as [string]).Trim().Trim('"').Trim("'")
+        $cleaned = $cleaned -replace "^(?i)bearer\s+", ""
+        $cleaned = $cleaned.Trim()
+        if (-not $cleaned) { continue }
+        if ($IgnorePublic -and $cleaned.ToLower() -eq "public") { continue }
+        if ($seen.ContainsKey($cleaned)) { continue }
+        $seen[$cleaned] = $true
+        $pool += @{
+            label = "${Prefix}_key_$($pool.Count + 1)"
+            key = $cleaned
+        }
+    }
+    return ,$pool
 }
 
 function Test-ProviderKeys {
     param([bool]$ProbeGenerate = $false)
     Assert-ProviderKeys
 
-    $env:COPPERLINE_PROBE_GENERATE = if ($ProbeGenerate) { "1" } else { "0" }
+    $kiloModel = "nvidia/nemotron-3.5-lightning:free"
+    $geminiModel = "gemini-3.8-flash"
+    $failed = $false
 
-    $checkScript = @'
-import json, os, ssl, sys, urllib.error, urllib.request
+    $kiloPool = Get-UniqueKeyPool -Prefix "kilo" -PoolEnv $env:KILO_API_KEYS -SingleEnv $env:KILO_API_KEY -IgnorePublic $true
+    if ($kiloPool.Count -eq 0) {
+        $kiloTargets = @(@{ label = "kilo_public_free"; key = $null })
+    } else {
+        $kiloTargets = $kiloPool
+    }
 
-def build_pool(prefix, pool_env, single_env):
-    seen = set()
-    pool = []
-    raw_items = (os.environ.get(pool_env, "")).split(",") + [os.environ.get(single_env, "")]
-    for item in raw_items:
-        cleaned = item.strip().strip('"').strip("'")
-        if cleaned.lower().startswith("bearer "):
-            cleaned = cleaned[7:].strip()
-        if not cleaned or cleaned in seen:
-            continue
-        seen.add(cleaned)
-        pool.append((f"{prefix}_key_{len(pool) + 1}", cleaned))
-    return pool
+    foreach ($entry in $kiloTargets) {
+        $headers = @{}
+        if ($entry.key) {
+            $headers["Authorization"] = "Bearer $($entry.key)"
+        }
+        $payload = @{
+            model = $kiloModel
+            messages = @(@{ role = "user"; content = "Reply with OK" })
+            max_tokens = 16
+        } | ConvertTo-Json -Depth 4
+        try {
+            $resp = Invoke-WebRequest -Uri "https://api.kilo.ai/api/gateway/chat/completions" -Method Post -Headers $headers -ContentType "application/json" -Body $payload -TimeoutSec 25 -UseBasicParsing
+            $status = [int]$resp.StatusCode
+            if ($status -eq 200) {
+                Write-Host "PASS [kilo] $($entry.label): HTTP $status (model=$kiloModel, public_unauth=$($null -eq $entry.key))"
+            } else {
+                Write-Host "FAIL [kilo] $($entry.label): HTTP $status"
+                $failed = $true
+            }
+        } catch {
+            $status = 0
+            if ($_.Exception.Response) {
+                $status = [int]$_.Exception.Response.StatusCode
+            }
+            Write-Host "FAIL [kilo] $($entry.label): HTTP $status ($($_.Exception.Message))"
+            $failed = $true
+        }
+    }
 
-ca_file = os.environ.get("SSL_CERT_FILE") or None
-ctx = ssl.create_default_context(cafile=ca_file) if ca_file else ssl.create_default_context()
-probe_gen = os.environ.get("COPPERLINE_PROBE_GENERATE") == "1"
+    $gemPool = Get-UniqueKeyPool -Prefix "gemini" -PoolEnv $env:GEMINI_API_KEYS -SingleEnv $env:GEMINI_API_KEY
+    foreach ($entry in $gemPool) {
+        $payload = @{
+            contents = @(@{ parts = @(@{ text = "ok" }) })
+            generationConfig = @{ maxOutputTokens = 1 }
+        } | ConvertTo-Json -Depth 5
+        try {
+            # Never log the URL containing ?key=...
+            $resp = Invoke-WebRequest -Uri "https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=$($entry.key)" -Method Post -ContentType "application/json" -Body $payload -TimeoutSec 20 -UseBasicParsing
+            $status = [int]$resp.StatusCode
+            if ($status -eq 200) {
+                Write-Host "PASS [gemini] $($entry.label): HTTP $status (model=$geminiModel, generate_probe=True)"
+            } else {
+                Write-Host "FAIL [gemini] $($entry.label): HTTP $status"
+                $failed = $true
+            }
+        } catch {
+            $status = 0
+            if ($_.Exception.Response) {
+                $status = [int]$_.Exception.Response.StatusCode
+            }
+            Write-Host "FAIL [gemini] $($entry.label): HTTP $status (Gemini key check failed)"
+            $failed = $true
+        }
+    }
 
-def http_json(url, method="GET", headers=None, payload=None):
-    data = json.dumps(payload).encode("utf-8") if payload is not None else None
-    req_headers = dict(headers or {})
-    if data is not None:
-        req_headers.setdefault("Content-Type", "application/json")
-    req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=20, context=ctx) as resp:
-            body = resp.read().decode("utf-8", errors="replace")
-            return resp.status, json.loads(body) if body else {}
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")
-        try:
-            parsed = json.loads(body)
-        except Exception:
-            parsed = {"raw": body[:200]}
-        return exc.code, parsed
-    except Exception as exc:
-        return 0, {"error": type(exc).__name__}
-
-rq_pool = build_pool("requesty", "REQUESTY_API_KEYS", "REQUESTY_API_KEY")
-gem_pool = build_pool("gemini", "GEMINI_API_KEYS", "GEMINI_API_KEY")
-or_pool = build_pool("openrouter", "OPENROUTER_API_KEYS", "OPENROUTER_API_KEY")
-requesty_model_id = "nvidia/nemotron-3.5-lightning-30b-a3b"
-gemini_model_id = "gemini-3.8-flash"
-
-failed = False
-
-for label, key in rq_pool:
-    headers = {"Authorization": f"Bearer {key}"}
-    status, data = http_json("https://router.requesty.ai/v1/models", headers=headers)
-    if status == 200 and probe_gen:
-        status, data = http_json(
-            "https://router.requesty.ai/v1/chat/completions",
-            method="POST",
-            headers=headers,
-            payload={
-                "model": requesty_model_id,
-                "messages": [{"role": "user", "content": "ok"}],
-                "max_tokens": 1,
-            },
-        )
-    if status == 200:
-        print(f"PASS [requesty] {label}: HTTP {status} (model={requesty_model_id}, generate_probe={probe_gen})")
-    else:
-        err = data.get("error", data) if isinstance(data, dict) else data
-        print(f"FAIL [requesty] {label}: HTTP {status} ({err})")
-        failed = True
-
-for label, key in gem_pool:
-    # Never print the URL containing ?key=...
-    status, data = http_json(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{gemini_model_id}?key={key}"
-    )
-    if status == 200 and probe_gen:
-        status, data = http_json(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{gemini_model_id}:generateContent?key={key}",
-            method="POST",
-            payload={
-                "contents": [{"parts": [{"text": "ok"}]}],
-                "generationConfig": {"maxOutputTokens": 1},
-            },
-        )
-    if status == 200:
-        print(f"PASS [gemini] {label}: HTTP {status} (model={gemini_model_id}, generate_probe={probe_gen})")
-    else:
-        err = data.get("error", {}) if isinstance(data, dict) else {}
-        err_detail = err.get("message", err.get("status", "request_failed")) if isinstance(err, dict) else str(data)
-        print(f"FAIL [gemini] {label}: HTTP {status} ({err_detail})")
-        failed = True
-
-if not or_pool:
-    print("INFO [openrouter] Optional backup unset; primary runs use Requesty + Google AI Studio.")
-else:
-    for label, key in or_pool:
-        status, data = http_json(
-            "https://openrouter.ai/api/v1/key",
-            headers={"Authorization": f"Bearer {key}"},
-        )
-        if status == 200:
-            d = data.get("data", {}) if isinstance(data, dict) else {}
-            print(f"INFO [openrouter] {label}: HTTP {status} (limit_remaining={d.get('limit_remaining')})")
-        else:
-            print(f"WARN [openrouter] {label}: HTTP {status} (optional backup unavailable; non-fatal)")
-
-sys.exit(1 if failed else 0)
-'@
-
-    $prevPref = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    $checkScript | & $PythonExe - | Out-Host
-    $exitCode = [int]$LASTEXITCODE
-    $ErrorActionPreference = $prevPref
-    Remove-Item Env:COPPERLINE_PROBE_GENERATE -ErrorAction SilentlyContinue
-    if ($exitCode -ne 0) {
-        throw "Provider key preflight failed for Requesty or Gemini. Fix your exported keys before launching Harbor."
+    if ($failed) {
+        throw "Provider key preflight failed for Kilo or Gemini. Fix connectivity or GEMINI_API_KEY before launching Harbor."
     }
 }
 
-$RequestyRoutedArgs = @("--api-key-name", "REQUESTY_API_KEY")
-$RequestyBaselineArgs = @(
-    "--base-url", "https://router.requesty.ai/v1",
-    "--api-key-name", "REQUESTY_API_KEY",
-    "--ak", "model_api=openai-completions",
-    "--ak", "context_window=1048576",
-    "--ak", "max_output_tokens=65536",
-    "--ak", "reasoning_effort=low"
-)
+$KiloAuthArgs = @("--api-key-name", "KILO_API_KEY")
 
 switch ($Phase) {
     "check-keys" {
@@ -401,9 +373,9 @@ switch ($Phase) {
             -BatchName "week1-final-smoke" `
             -AgentSpec "harbor_adapter.routed_pi:RoutedPiAgent" `
             -TargetTasks @($Tasks[0]) `
-            -ModelName "requesty/nvidia/nemotron-3.5-lightning-30b-a3b" `
+            -ModelName "kilo/nvidia/nemotron-3.5-lightning:free" `
             -RouterEngine $RouterEngine `
-            -ExtraArgs $RequestyRoutedArgs
+            -ExtraArgs $KiloAuthArgs
     }
     { $_ -in @("best", "routed") } {
         Test-ProviderKeys
@@ -411,18 +383,18 @@ switch ($Phase) {
             -BatchName "week1-final-best" `
             -AgentSpec "harbor_adapter.routed_pi:RoutedPiAgent" `
             -TargetTasks $Tasks `
-            -ModelName "requesty/nvidia/nemotron-3.5-lightning-30b-a3b" `
+            -ModelName "kilo/nvidia/nemotron-3.5-lightning:free" `
             -RouterEngine $RouterEngine `
-            -ExtraArgs $RequestyRoutedArgs
+            -ExtraArgs $KiloAuthArgs
     }
     "baseline-b" {
         Test-ProviderKeys
         Invoke-HarborBatch `
             -BatchName "week1-final-baseline-b" `
-            -AgentSpec "pi" `
+            -AgentSpec "harbor_adapter.routed_pi:BaselineBPiAgent" `
             -TargetTasks $Tasks `
-            -ModelName "openai/nvidia/nemotron-3.5-lightning-30b-a3b" `
-            -ExtraArgs $RequestyBaselineArgs
+            -ModelName "kilo/nvidia/nemotron-3.5-lightning:free" `
+            -ExtraArgs $KiloAuthArgs
     }
     "baseline-a" {
         Test-ProviderKeys
@@ -436,10 +408,10 @@ switch ($Phase) {
         Test-ProviderKeys
         Invoke-HarborBatch `
             -BatchName "week1-final-baseline-b" `
-            -AgentSpec "pi" `
+            -AgentSpec "harbor_adapter.routed_pi:BaselineBPiAgent" `
             -TargetTasks $Tasks `
-            -ModelName "openai/nvidia/nemotron-3.5-lightning-30b-a3b" `
-            -ExtraArgs $RequestyBaselineArgs
+            -ModelName "kilo/nvidia/nemotron-3.5-lightning:free" `
+            -ExtraArgs $KiloAuthArgs
         Invoke-HarborBatch `
             -BatchName "week1-final-baseline-a" `
             -AgentSpec "pi" `

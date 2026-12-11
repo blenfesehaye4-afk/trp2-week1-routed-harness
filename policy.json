@@ -1,31 +1,31 @@
 ﻿{
-  "policy_version": "1.2.0",
-  "description": "Copperline Pi Model Routing Policy - $0 free-tier two-provider routing across Requesty (200 RPD) and Google AI Studio (direct), with optional OpenRouter backup.",
+  "policy_version": "1.3.0",
+  "description": "Copperline Pi Model Routing Policy - $0 free-tier two-provider routing across Kilo AI Gateway public free pool (200 req/hr/IP, no key needed) and Google AI Studio (direct), with optional OpenRouter backup.",
   "actual_billing_mode": "free_tier_zero_usd",
   "price_checked_date": "2026-12-11",
-  "default_model": "requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
+  "default_model": "kilo/nvidia/nemotron-3.5-lightning:free",
   "pinned_baseline_a_model": "gemini/gemini-3.8-flash",
-  "pinned_baseline_b_model": "requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
+  "pinned_baseline_b_model": "kilo/nvidia/nemotron-3.5-lightning:free",
   "cost_ceiling_usd_per_task": 1.50,
   "latency_target_ms": 8000,
   "allowed_models": {
-    "requesty/nvidia/nemotron-3.5-lightning-30b-a3b": {
-      "provider": "requesty",
-      "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "kilo/nvidia/nemotron-3.5-lightning:free": {
+      "provider": "kilo",
+      "model_id": "nvidia/nemotron-3.5-lightning:free",
       "tier": "cheap",
       "rank": 1,
       "default_effort": "low",
       "cache_ttl_seconds": 300,
       "actual_billing_mode": "free_tier_zero_usd",
       "price_checked_date": "2026-12-11",
-      "reference_source": "Requesty catalog paid Nebius rate (nebius/nemotron-3.5-lightning-30b-a3b); Requesty free tier bills $0 (200 RPD)",
-      "reference_input_per_1m_usd": 0.06,
-      "reference_output_per_1m_usd": 0.24,
+      "reference_source": "Kilo AI Gateway published serverless rate for nvidia/nemotron-3.5-lightning ($0.02/$0.096, cache_read $0.01); :free pool bills $0 (200 req/hr/IP, unauthenticated)",
+      "reference_input_per_1m_usd": 0.02,
+      "reference_output_per_1m_usd": 0.096,
       "prices_per_1m_tokens": {
-        "input": 0.06,
-        "output": 0.24,
-        "cache_read": 0.015,
-        "cache_write": 0.075
+        "input": 0.02,
+        "output": 0.096,
+        "cache_read": 0.01,
+        "cache_write": 0.025
       }
     },
     "openrouter/nvidia/nemotron-3.5-super-vl:free": {
@@ -38,7 +38,7 @@
       "cache_ttl_seconds": 300,
       "actual_billing_mode": "free_tier_zero_usd",
       "price_checked_date": "2026-12-11",
-      "reference_source": "OpenRouter published paid rate; :free tier bills $0 (optional 50 RPD backup)",
+      "reference_source": "OpenRouter published paid rate; :free tier bills $0 (optional backup only if OPENROUTER_API_KEY exported)",
       "reference_input_per_1m_usd": 0.15,
       "reference_output_per_1m_usd": 0.47,
       "prices_per_1m_tokens": {
@@ -103,8 +103,8 @@
     "hold_model_when_disabled": true
   },
   "provider_budget_rules": {
-    "description": "Soft per-task provider budgets and Google 5-RPM spacing so 5 held-out tasks fit inside free-tier daily caps (200 RPD Requesty, 20 RPD Google).",
-    "soft_max_requests_per_task_requesty": 30,
+    "description": "Soft per-task provider budgets and Google 5-RPM spacing so 5 held-out tasks fit inside Kilo free IP budget (200 req/hr) and Google AI Studio caps (20 RPD / 5 RPM).",
+    "soft_max_requests_per_task_kilo": 35,
     "soft_max_requests_per_task_openrouter": 10,
     "soft_max_requests_per_task_google": 4,
     "google_min_request_interval_ms": 12500,

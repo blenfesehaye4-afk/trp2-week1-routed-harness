@@ -60,6 +60,7 @@ interface PolicyConfig {
     hold_model_when_disabled: boolean;
   };
   provider_budget_rules?: {
+    soft_max_requests_per_task_kilo?: number;
     soft_max_requests_per_task_requesty?: number;
     soft_max_requests_per_task_openrouter: number;
     soft_max_requests_per_task_google: number;
@@ -153,27 +154,27 @@ export default function routedHarnessExtension(pi: any) {
   const engine: DecisionEngine = createDecisionEngine(process.env.PI_ROUTER_ENGINE);
   const tracePath = getTracePath();
 
-  // Register Requesty provider dynamically so standalone Pi runs resolve requesty/... cleanly
+  // Register Kilo AI Gateway provider dynamically (public :free pool needs no real key)
   if (typeof pi.registerProvider === "function") {
-    const requestyModels = Object.values(policy.allowed_models)
-      .filter((cfg) => cfg.provider === "requesty")
+    const kiloModels = Object.values(policy.allowed_models)
+      .filter((cfg) => cfg.provider === "kilo")
       .map((cfg) => ({
         id: cfg.model_id,
-        name: `${cfg.model_id} (Requesty Free)`,
+        name: `${cfg.model_id} (Kilo Free)`,
         reasoning: true,
         input: ["text"],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        contextWindow: 1048576,
+        contextWindow: 1000000,
         maxTokens: 65536,
       }));
-    if (requestyModels.length > 0) {
-      pi.registerProvider("requesty", {
-        name: "Requesty",
-        baseUrl: "https://router.requesty.ai/v1",
-        apiKey: "$REQUESTY_API_KEY",
+    if (kiloModels.length > 0) {
+      pi.registerProvider("kilo", {
+        name: "Kilo AI Gateway",
+        baseUrl: "https://api.kilo.ai/api/gateway",
+        apiKey: "$KILO_API_KEY",
         api: "openai-completions",
-        authHeader: true,
-        models: requestyModels,
+        authHeader: false,
+        models: kiloModels,
       });
     }
   }
@@ -224,7 +225,7 @@ export default function routedHarnessExtension(pi: any) {
       if (trimmed.toLowerCase().startsWith("bearer ")) {
         trimmed = trimmed.slice(7).trim();
       }
-      if (!trimmed || seen.has(trimmed)) continue;
+      if (!trimmed || trimmed.toLowerCase() === "public" || seen.has(trimmed)) continue;
       seen.add(trimmed);
       entries.push({ label: `${labelPrefix}_key_${entries.length + 1}`, key: trimmed });
     }
@@ -232,12 +233,12 @@ export default function routedHarnessExtension(pi: any) {
   }
 
   const providerKeyPools: Record<string, Array<{ label: string; key: string }>> = {
-    requesty: buildKeyPool("requesty", process.env.REQUESTY_API_KEYS, process.env.REQUESTY_API_KEY),
+    kilo: buildKeyPool("kilo", process.env.KILO_API_KEYS, process.env.KILO_API_KEY),
     openrouter: buildKeyPool("openrouter", process.env.OPENROUTER_API_KEYS, process.env.OPENROUTER_API_KEY),
     google: buildKeyPool("gemini", process.env.GEMINI_API_KEYS, process.env.GEMINI_API_KEY),
   };
-  const activeKeyIndices: Record<string, number> = { requesty: 0, openrouter: 0, google: 0 };
-  const keyRotationsInTurn: Record<string, number> = { requesty: 0, openrouter: 0, google: 0 };
+  const activeKeyIndices: Record<string, number> = { kilo: 0, openrouter: 0, google: 0 };
+  const keyRotationsInTurn: Record<string, number> = { kilo: 0, openrouter: 0, google: 0 };
   const provider429Counts = new Map<string, number>();
   const provider503Counts = new Map<string, number>();
   let lastHttpStatus: number | null = null;
@@ -253,13 +254,16 @@ export default function routedHarnessExtension(pi: any) {
   const anyKeysConfigured = Object.values(providerKeyPools).some((p) => p.length > 0);
   function hasProviderKey(provider: string | undefined): boolean {
     if (!provider) return false;
+    if (provider === "kilo") return true;
     if (!anyKeysConfigured) return true;
     return (providerKeyPools[provider]?.length ?? 0) > 0;
   }
 
   function getActiveKeyLabel(provider: string): string {
     const pool = providerKeyPools[provider];
-    if (!pool || pool.length === 0) return `${provider}_default`;
+    if (!pool || pool.length === 0) {
+      return provider === "kilo" ? "kilo_public_free" : `${provider}_default`;
+    }
     const idx = (activeKeyIndices[provider] ?? 0) % pool.length;
     return pool[idx].label;
   }
@@ -310,8 +314,8 @@ export default function routedHarnessExtension(pi: any) {
   function getEffectiveSoftBudget(provider: string): number {
     const rules = policy.provider_budget_rules;
     const keyCount = Math.max(1, providerKeyPools[provider]?.length ?? 1);
-    if (provider === "requesty") {
-      return (rules?.soft_max_requests_per_task_requesty ?? 30) * keyCount;
+    if (provider === "kilo") {
+      return (rules?.soft_max_requests_per_task_kilo ?? 35) * keyCount;
     }
     if (provider === "openrouter") {
       return (rules?.soft_max_requests_per_task_openrouter ?? 10) * keyCount;
@@ -951,20 +955,25 @@ export default function routedHarnessExtension(pi: any) {
     return undefined;
   });
 
-  // Inject active API key from multi-key rotation pools without ever tracing raw keys
+  // Inject active API key from multi-key rotation pools (or strip Authorization on public Kilo :free)
   pi.on("before_provider_headers", (event: any, ctx: any) => {
     const provider =
       ctx?.model?.provider ?? policy.allowed_models[currentModel]?.provider;
     if (!provider || !event?.headers) return;
     const pool = providerKeyPools[provider];
-    if (!pool || pool.length === 0) return;
-    const activeIdx = (activeKeyIndices[provider] ?? 0) % pool.length;
-    const active = pool[activeIdx];
-    if (!active) return;
+    const activeIdx = pool && pool.length > 0 ? (activeKeyIndices[provider] ?? 0) % pool.length : 0;
+    const active = pool && pool.length > 0 ? pool[activeIdx] : undefined;
 
-    if (provider === "requesty" || provider === "openrouter") {
+    if (provider === "kilo") {
+      if (active) {
+        event.headers["Authorization"] = `Bearer ${active.key}`;
+      } else {
+        event.headers["Authorization"] = null;
+        event.headers["authorization"] = null;
+      }
+    } else if (provider === "openrouter" && active) {
       event.headers["Authorization"] = `Bearer ${active.key}`;
-    } else if (provider === "google" && activeIdx > 0) {
+    } else if (provider === "google" && activeIdx > 0 && active) {
       event.headers["x-goog-api-key"] = active.key;
     }
   });
@@ -1026,7 +1035,7 @@ export default function routedHarnessExtension(pi: any) {
     if (isErrorStop) {
       const errInfo = parseProviderErrorInfo(msg.errorMessage);
       const failedProvider =
-        msg.provider ?? policy.allowed_models[activeModelKey]?.provider ?? "requesty";
+        msg.provider ?? policy.allowed_models[activeModelKey]?.provider ?? "kilo";
       consecutiveFailures += 1;
       consecutiveCleanTurns = 0;
       lastToolFailed = true;
@@ -1135,7 +1144,7 @@ export default function routedHarnessExtension(pi: any) {
     } else {
       provider429Counts.clear();
       provider503Counts.clear();
-      keyRotationsInTurn.requesty = 0;
+      keyRotationsInTurn.kilo = 0;
       keyRotationsInTurn.openrouter = 0;
       keyRotationsInTurn.google = 0;
       if (cRead === 0 && cWrite === 0) {

@@ -27,7 +27,7 @@ export interface DecisionEngine {
   recommend(input: RoutingContextInput): Promise<EngineRecommendation>;
 }
 
-const DEFAULT_CHEAP_MODEL = "requesty/nvidia/nemotron-3.5-lightning-30b-a3b";
+const DEFAULT_CHEAP_MODEL = "kilo/nvidia/nemotron-3.5-lightning:free";
 const DEFAULT_FRONTIER_MODEL = "gemini/gemini-3.8-flash";
 
 function pickEngineModel(
@@ -124,23 +124,24 @@ export class LlmAdvisorEngine implements DecisionEngine {
         new Set(
           [...(poolEnv ?? "").split(","), singleEnv ?? ""]
             .map((k) => k.trim().replace(/^["']+|["']+$/g, "").trim())
-            .filter(Boolean)
+            .filter((k) => Boolean(k) && k.toLowerCase() !== "public")
         )
       );
-    const rqKeys = collectKeys(process.env.REQUESTY_API_KEYS, process.env.REQUESTY_API_KEY);
-    const orKeys = collectKeys(process.env.OPENROUTER_API_KEYS, process.env.OPENROUTER_API_KEY);
-    const advisorProvider =
-      rqKeys.length > 0
-        ? {
-            endpoint: "https://router.requesty.ai/v1/chat/completions",
-            model: "nvidia/nemotron-3.5-lightning-30b-a3b",
-            keys: rqKeys,
-          }
-        : {
-            endpoint: "https://openrouter.ai/api/v1/chat/completions",
-            model: "nvidia/nemotron-3.5-super-vl:free",
-            keys: orKeys,
-          };
+    const kiloKeys = collectKeys(process.env.KILO_API_KEYS, process.env.KILO_API_KEY);
+    const advisorEndpoints: Array<{ endpoint: string; model: string; key: string | null }> =
+      kiloKeys.length > 0
+        ? kiloKeys.map((key) => ({
+            endpoint: "https://api.kilo.ai/api/gateway/chat/completions",
+            model: "nvidia/nemotron-3.5-lightning:free",
+            key,
+          }))
+        : [
+            {
+              endpoint: "https://api.kilo.ai/api/gateway/chat/completions",
+              model: "nvidia/nemotron-3.5-lightning:free",
+              key: null,
+            },
+          ];
     const inputsSummary = {
       level: input.level,
       turnIndex: input.turnIndex,
@@ -148,17 +149,6 @@ export class LlmAdvisorEngine implements DecisionEngine {
       maxEditsOnSingleFile: input.maxEditsOnSingleFile,
       turnsWithoutProgress: input.turnsWithoutProgress,
     };
-
-    if (advisorProvider.keys.length === 0) {
-      return {
-        engineName: this.name,
-        suggestedModel: frontierModel,
-        suggestedEffort: "high",
-        confidence: 0.4,
-        reason: "REQUESTY_API_KEY/OPENROUTER_API_KEY missing for LLM advisor; defaulting to higher tier.",
-        inputsSummary,
-      };
-    }
 
     const prompt = [
       "You are a model routing advisor for a coding agent. Respond ONLY with valid JSON:",
@@ -171,18 +161,22 @@ export class LlmAdvisorEngine implements DecisionEngine {
       let lastStatus = 0;
       let data: { choices?: Array<{ message?: { content?: string } }> } | null = null;
 
-      for (let i = 0; i < advisorProvider.keys.length; i++) {
+      for (let i = 0; i < advisorEndpoints.length; i++) {
+        const target = advisorEndpoints[i];
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 5000);
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+        };
+        if (target.key) {
+          headers["Authorization"] = `Bearer ${target.key}`;
+        }
 
-        const response = await fetch(advisorProvider.endpoint, {
+        const response = await fetch(target.endpoint, {
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${advisorProvider.keys[i]}`,
-            "Content-Type": "application/json",
-          },
+          headers,
           body: JSON.stringify({
-            model: advisorProvider.model,
+            model: target.model,
             messages: [{ role: "user", content: prompt }],
             temperature: 0,
             max_tokens: 120,
@@ -198,8 +192,7 @@ export class LlmAdvisorEngine implements DecisionEngine {
           };
           break;
         }
-        // Rotate to next key on 429/503/402; never retry 413
-        if ((response.status === 429 || response.status === 503 || response.status === 402) && i + 1 < advisorProvider.keys.length) {
+        if ((response.status === 429 || response.status === 503 || response.status === 402) && i + 1 < advisorEndpoints.length) {
           continue;
         }
         throw new Error(`HTTP ${response.status}`);
