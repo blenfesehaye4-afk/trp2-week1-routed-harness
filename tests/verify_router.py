@@ -78,9 +78,15 @@ def simulate_policy_decision(
         and not is_warm
     ):
         slow_provider = models[candidate]["provider"]
-        alt = next((k for k, v in models.items() if k != candidate and v["provider"] != slow_provider), None)
-        if alt:
-            candidate = alt
+        alts = [
+            (k, v)
+            for k, v in models.items()
+            if k != candidate and v["provider"] != slow_provider and not v.get("optional_backup")
+        ]
+        if not alts:
+            alts = [(k, v) for k, v in models.items() if k != candidate and v["provider"] != slow_provider]
+        if alts:
+            candidate = alts[0][0]
             rule_fired = "latency_target_rebalance"
 
     # Cache-aware stay vs switch check
@@ -182,18 +188,18 @@ class TestCopperlineRouter(unittest.TestCase):
         self.assertEqual(hold_rule, "no_switch_insufficient_clean_turns_for_step_down")
 
     def test_4_warm_cache_holds_model_and_compaction_reset_allows_switch(self) -> None:
-        # Warm 50k prefix on frontier model (Model A): switching to cheap loses cache and costs more
+        # Warm 50k prefix on Requesty (Model B): non-mandatory switch to Model A pays 0.9375 cache_write
         warm_model, warm_rule = simulate_policy_decision(
             self.policy,
-            suggested_model="requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
-            current_model="gemini/gemini-3.8-flash",
+            suggested_model="gemini/gemini-3.8-flash",
+            current_model="requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
             touched_paths=["src/app.py"],
             consecutive_failures=0,
             consecutive_clean_turns=3,
             prefix_tokens=50000,
             is_warm=True,
         )
-        self.assertEqual(warm_model, "gemini/gemini-3.8-flash")
+        self.assertEqual(warm_model, "requesty/nvidia/nemotron-3.5-lightning-30b-a3b")
         self.assertEqual(warm_rule, "no_switch_warm_cache_penalty_exceeds_savings")
 
         # After compaction resets cache (is_warm=False, smaller prefix), downgrade succeeds

@@ -19,6 +19,7 @@ interface AllowedModelConfig {
   model_id: string;
   tier: "cheap" | "standard" | "frontier";
   rank: number;
+  optional_backup?: boolean;
   default_effort: "low" | "medium" | "high";
   cache_ttl_seconds: number;
   actual_billing_mode?: string;
@@ -708,13 +709,15 @@ export default function routedHarnessExtension(pi: any) {
     // 5c. Soft per-task provider budget rebalance so 5 tasks fit inside daily free-tier caps
     const postCooldownProvider = policy.allowed_models[candidateModel]?.provider;
     if (postCooldownProvider && !hasRemainingSoftBudget(postCooldownProvider)) {
-      const altEntry = Object.entries(policy.allowed_models).find(
-        ([, cfg]) =>
-          cfg.provider !== postCooldownProvider &&
-          hasProviderKey(cfg.provider) &&
-          !isProviderInCooldown(cfg.provider, now) &&
-          hasRemainingSoftBudget(cfg.provider)
-      );
+      const altEntry = Object.entries(policy.allowed_models)
+        .filter(
+          ([, cfg]) =>
+            cfg.provider !== postCooldownProvider &&
+            hasProviderKey(cfg.provider) &&
+            !isProviderInCooldown(cfg.provider, now) &&
+            hasRemainingSoftBudget(cfg.provider)
+        )
+        .sort((a, b) => Number(Boolean(a[1].optional_backup)) - Number(Boolean(b[1].optional_backup)))[0];
       if (altEntry) {
         candidateModel = altEntry[0];
         candidateEffort = altEntry[1].default_effort;
@@ -732,15 +735,17 @@ export default function routedHarnessExtension(pi: any) {
       !isCacheWarm
     ) {
       const slowProvider = policy.allowed_models[candidateModel]?.provider;
-      const fasterAlt = Object.entries(policy.allowed_models).find(
-        ([k, cfg]) =>
-          k !== candidateModel &&
-          cfg.provider !== slowProvider &&
-          hasProviderKey(cfg.provider) &&
-          !isProviderInCooldown(cfg.provider, now) &&
-          hasRemainingSoftBudget(cfg.provider) &&
-          TIER_RANK[cfg.tier] >= (requiredTier ? TIER_RANK[requiredTier] : 1)
-      );
+      const fasterAlt = Object.entries(policy.allowed_models)
+        .filter(
+          ([k, cfg]) =>
+            k !== candidateModel &&
+            cfg.provider !== slowProvider &&
+            hasProviderKey(cfg.provider) &&
+            !isProviderInCooldown(cfg.provider, now) &&
+            hasRemainingSoftBudget(cfg.provider) &&
+            TIER_RANK[cfg.tier] >= (requiredTier ? TIER_RANK[requiredTier] : 1)
+        )
+        .sort((a, b) => Number(Boolean(a[1].optional_backup)) - Number(Boolean(b[1].optional_backup)))[0];
       if (fasterAlt) {
         candidateModel = fasterAlt[0];
         candidateEffort = fasterAlt[1].default_effort;
