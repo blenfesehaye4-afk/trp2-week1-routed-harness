@@ -1,4 +1,5 @@
-﻿import os
+﻿import json
+import os
 import shlex
 from pathlib import Path
 from typing import Any, override
@@ -9,6 +10,34 @@ from harbor.models.agent.context import AgentContext
 
 _REMOTE_ROUTER_DIR = "/tmp/harbor-pi-router"
 _PINNED_PI_VERSION = "1.8.0"
+
+
+def _build_requesty_models_json() -> dict[str, Any]:
+    return {
+        "providers": {
+            "requesty": {
+                "baseUrl": "https://router.requesty.ai/v1",
+                "apiKey": "$REQUESTY_API_KEY",
+                "api": "openai-completions",
+                "models": [
+                    {
+                        "id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+                        "name": "NVIDIA Nemotron 3.5 Lightning 30B-A3B (Requesty Free)",
+                        "reasoning": True,
+                        "input": ["text"],
+                        "cost": {
+                            "input": 0,
+                            "output": 0,
+                            "cacheRead": 0,
+                            "cacheWrite": 0,
+                        },
+                        "contextWindow": 1048576,
+                        "maxTokens": 65536,
+                    }
+                ],
+            }
+        }
+    }
 
 
 class RoutedPiAgent(Pi):
@@ -37,23 +66,29 @@ class RoutedPiAgent(Pi):
         merged_env = dict(env or {})
         # Pass single and comma-separated provider keys so cross-provider routing & rotation work inside Docker
         for key_name in (
-            "OPENROUTER_API_KEY",
-            "OPENROUTER_API_KEYS",
+            "REQUESTY_API_KEY",
+            "REQUESTY_API_KEYS",
             "GEMINI_API_KEY",
             "GEMINI_API_KEYS",
+            "OPENROUTER_API_KEY",
+            "OPENROUTER_API_KEYS",
         ):
             val = os.environ.get(key_name)
             if val and key_name not in merged_env:
                 cleaned = val.strip().strip('"').strip("'")
-                if key_name in ("OPENROUTER_API_KEY", "GEMINI_API_KEY") and cleaned.lower().startswith("bearer "):
+                if (
+                    key_name in ("REQUESTY_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY")
+                    and cleaned.lower().startswith("bearer ")
+                ):
                     cleaned = cleaned[7:].strip()
                 if cleaned:
                     merged_env[key_name] = cleaned
 
         # Ensure primary single-key vars exist when only *_API_KEYS pools are provided
         for single_key, pool_key in (
-            ("OPENROUTER_API_KEY", "OPENROUTER_API_KEYS"),
+            ("REQUESTY_API_KEY", "REQUESTY_API_KEYS"),
             ("GEMINI_API_KEY", "GEMINI_API_KEYS"),
+            ("OPENROUTER_API_KEY", "OPENROUTER_API_KEYS"),
         ):
             if single_key not in merged_env and pool_key in merged_env:
                 first_key = next(
@@ -121,5 +156,21 @@ class RoutedPiAgent(Pi):
                 remote_path=remote_path,
                 filename=filename,
             )
+
+        # Register Requesty provider in Pi's config dir so Turn 0 CLI startup resolves requesty/... cleanly
+        await self._upload_config_text(
+            environment,
+            content=json.dumps(_build_requesty_models_json(), indent=2) + "\n",
+            remote_path=f"{_REMOTE_ROUTER_DIR}/models.json",
+            filename="models.json",
+        )
+        await super().exec_as_agent(
+            environment,
+            command=(
+                'mkdir -p "$HOME/.pi/agent" && chmod 700 "$HOME/.pi/agent" && '
+                f'cp {shlex.quote(f"{_REMOTE_ROUTER_DIR}/models.json")} "$HOME/.pi/agent/models.json" && '
+                'chmod 600 "$HOME/.pi/agent/models.json"'
+            ),
+        )
 
         await super().run(instruction, environment, context)

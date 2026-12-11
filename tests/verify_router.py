@@ -2,7 +2,11 @@
 import tempfile
 import unittest
 from pathlib import Path
-from harbor_adapter.routed_pi import RoutedPiAgent, _PINNED_PI_VERSION
+from harbor_adapter.routed_pi import (
+    RoutedPiAgent,
+    _PINNED_PI_VERSION,
+    _build_requesty_models_json,
+)
 from scripts.export_runs_and_traces import export_from_jobs, sanitize_text
 from scripts.summarize_harbor_runs import (
     compute_reference_cost,
@@ -104,25 +108,41 @@ class TestCopperlineRouter(unittest.TestCase):
     def test_1_model_pool_providers_and_price_spread(self) -> None:
         models = self.policy["allowed_models"]
         providers = {m["provider"] for m in models.values()}
-        in_prices = [m["reference_input_per_1m_usd"] for m in models.values()]
-        out_prices = [m["reference_output_per_1m_usd"] for m in models.values()]
-        self.assertEqual(set(models.keys()), {
-            "openrouter/nvidia/nemotron-3.5-super-vl:free",
-            "gemini/gemini-3.8-flash",
-        })
-        self.assertNotIn("gemini/gemini-2.5-flash", models)
-        self.assertNotIn("gemini/gemini-2.5-pro", models)
+        frontier = models[self.policy["pinned_baseline_a_model"]]
+        cheap_models = [m for k, m in models.items() if m["tier"] == "cheap"]
+        self.assertEqual(
+            self.policy["default_model"],
+            "requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
+        )
+        self.assertEqual(
+            self.policy["pinned_baseline_b_model"],
+            "requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
+        )
+        self.assertEqual(self.policy["pinned_baseline_a_model"], "gemini/gemini-3.8-flash")
+        self.assertIn("requesty/nvidia/nemotron-3.5-lightning-30b-a3b", models)
+        self.assertIn("gemini/gemini-3.8-flash", models)
         self.assertGreaterEqual(len(providers), 2, "Must span at least 2 providers")
+        self.assertIn("requesty", providers)
+        self.assertIn("google", providers)
         self.assertEqual(self.policy.get("actual_billing_mode"), "free_tier_zero_usd")
         self.assertEqual(self.policy.get("price_checked_date"), "2026-12-11")
-        self.assertGreaterEqual(max(in_prices) / min(in_prices), 3.0, "Top tier input must be >=3x cheapest")
-        self.assertGreaterEqual(max(out_prices) / min(out_prices), 3.0, "Top tier output must be >=3x cheapest")
+        for cheap in cheap_models:
+            self.assertGreaterEqual(
+                frontier["reference_input_per_1m_usd"] / cheap["reference_input_per_1m_usd"],
+                3.0,
+                "Model A input must be >=3x every cheap tier",
+            )
+            self.assertGreaterEqual(
+                frontier["reference_output_per_1m_usd"] / cheap["reference_output_per_1m_usd"],
+                3.0,
+                "Model A output must be >=3x every cheap tier",
+            )
 
     def test_2_sensitive_path_floor_blocks_cheap_model(self) -> None:
         selected, rule = simulate_policy_decision(
             self.policy,
-            suggested_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
-            current_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
+            suggested_model="requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
+            current_model="requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
             touched_paths=["payments/stripe_webhook.py"],
             consecutive_failures=0,
             consecutive_clean_turns=0,
@@ -136,8 +156,8 @@ class TestCopperlineRouter(unittest.TestCase):
         # 2 failures -> step up to frontier
         up_model, up_rule = simulate_policy_decision(
             self.policy,
-            suggested_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
-            current_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
+            suggested_model="requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
+            current_model="requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
             touched_paths=["src/utils.py"],
             consecutive_failures=2,
             consecutive_clean_turns=0,
@@ -150,7 +170,7 @@ class TestCopperlineRouter(unittest.TestCase):
         # Only 1 clean turn -> blocked from stepping down yet
         hold_model, hold_rule = simulate_policy_decision(
             self.policy,
-            suggested_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
+            suggested_model="requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
             current_model="gemini/gemini-3.8-flash",
             touched_paths=["src/utils.py"],
             consecutive_failures=0,
@@ -165,7 +185,7 @@ class TestCopperlineRouter(unittest.TestCase):
         # Warm 50k prefix on frontier model (Model A): switching to cheap loses cache and costs more
         warm_model, warm_rule = simulate_policy_decision(
             self.policy,
-            suggested_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
+            suggested_model="requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
             current_model="gemini/gemini-3.8-flash",
             touched_paths=["src/app.py"],
             consecutive_failures=0,
@@ -179,7 +199,7 @@ class TestCopperlineRouter(unittest.TestCase):
         # After compaction resets cache (is_warm=False, smaller prefix), downgrade succeeds
         cold_model, cold_rule = simulate_policy_decision(
             self.policy,
-            suggested_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
+            suggested_model="requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
             current_model="gemini/gemini-3.8-flash",
             touched_paths=["src/app.py"],
             consecutive_failures=0,
@@ -187,14 +207,14 @@ class TestCopperlineRouter(unittest.TestCase):
             prefix_tokens=2000,
             is_warm=False,
         )
-        self.assertEqual(cold_model, "openrouter/nvidia/nemotron-3.5-super-vl:free")
+        self.assertEqual(cold_model, "requesty/nvidia/nemotron-3.5-lightning-30b-a3b")
         self.assertEqual(cold_rule, "engine_recommendation_accepted")
 
     def test_5_off_switch_and_adapter_wiring(self) -> None:
         off_model, off_rule = simulate_policy_decision(
             self.policy,
-            suggested_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
-            current_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
+            suggested_model="requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
+            current_model="requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
             touched_paths=[],
             consecutive_failures=0,
             consecutive_clean_turns=0,
@@ -207,6 +227,7 @@ class TestCopperlineRouter(unittest.TestCase):
         self.assertEqual(_PINNED_PI_VERSION, "1.8.0")
         self.assertIn('registerCommand("route"', self.index_ts)
         self.assertIn('registerCommand("route-off"', self.index_ts)
+        self.assertIn('registerProvider("requesty"', self.index_ts)
         self.assertIn('registerTool({', self.index_ts)
         routed_pi_src = (REPO_ROOT / "harbor_adapter" / "routed_pi.py").read_text(encoding="utf-8")
         self.assertIn("http_413_payload_too_large_switch_provider", self.index_ts)
@@ -224,8 +245,15 @@ class TestCopperlineRouter(unittest.TestCase):
         self.assertIn("calls_total", self.index_ts)
         self.assertIn("switch_count", self.index_ts)
         self.assertIn("plugin_loaded", self.index_ts)
+        self.assertIn("REQUESTY_API_KEY", routed_pi_src)
+        self.assertIn("REQUESTY_API_KEYS", routed_pi_src)
         self.assertIn("OPENROUTER_API_KEYS", routed_pi_src)
         self.assertIn("GEMINI_API_KEYS", routed_pi_src)
+        rq_models = _build_requesty_models_json()
+        self.assertEqual(
+            rq_models["providers"]["requesty"]["baseUrl"],
+            "https://router.requesty.ai/v1",
+        )
         self.assertTrue(callable(RoutedPiAgent.build_cli_flags))
 
     def test_6_error_guardrails_key_rotation_and_summary(self) -> None:
@@ -283,12 +311,20 @@ class TestCopperlineRouter(unittest.TestCase):
         # Summary helper verifies all 5 held-out slug matching & reference cost calculation
         ref_usd = compute_reference_cost(
             self.policy,
-            "openrouter/nvidia/nemotron-3.5-super-vl:free",
+            "requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
             in_tok=145250,
             cache_tok=802272,
             out_tok=12103,
         )
         self.assertGreater(ref_usd, 0.0)
+        alias_split = compute_reference_cost_split(
+            self.policy,
+            "openai/nvidia/nemotron-3.5-lightning-30b-a3b",
+            uncached_in_tok=100000,
+            cache_read_tok=0,
+            out_tok=10000,
+        )
+        self.assertGreater(alias_split["total"], 0.0)
         self.assertEqual(
             match_held_out_slug({"task_name": "swe-rebench/sigma67__ytmusicapi-909_interface"}),
             "sigma67__ytmusicapi-909_interface",
@@ -298,8 +334,8 @@ class TestCopperlineRouter(unittest.TestCase):
         # 1. Policy latency_target_ms rebalance after engine advice on slow cold call
         lat_model, lat_rule = simulate_policy_decision(
             self.policy,
-            suggested_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
-            current_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
+            suggested_model="requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
+            current_model="requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
             touched_paths=["src/cli.py"],
             consecutive_failures=0,
             consecutive_clean_turns=1,
@@ -327,7 +363,7 @@ class TestCopperlineRouter(unittest.TestCase):
         self.assertFalse(same["staged_next_turn"])
         self.assertEqual(same["immediate_payload_model"], "gemini-3.8-flash")
 
-        cross = simulate_next_call_switch("openrouter", "gemini/gemini-3.8-flash")
+        cross = simulate_next_call_switch("requesty", "gemini/gemini-3.8-flash")
         self.assertTrue(cross["staged_next_turn"])
         self.assertEqual(cross["next_turn_bound_provider"], "google")
         self.assertEqual(cross["next_turn_model_id"], "gemini-3.8-flash")
@@ -348,7 +384,7 @@ class TestCopperlineRouter(unittest.TestCase):
                         "trial_name": "trial_1",
                         "started_at": "2026-12-11T10:00:00Z",
                         "finished_at": "2026-12-11T10:02:00Z",
-                        "config": {"agent": {"model_name": "openrouter/nvidia/nemotron-3.5-super-vl:free"}},
+                        "config": {"agent": {"model_name": "requesty/nvidia/nemotron-3.5-lightning-30b-a3b"}},
                         "agent_result": {"n_input_tokens": 10000, "n_cache_tokens": 6000, "n_output_tokens": 500},
                         "verifier_result": {"rewards": {"reward": 1.0}},
                         "exception_info": None,

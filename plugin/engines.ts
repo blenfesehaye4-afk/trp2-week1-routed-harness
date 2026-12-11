@@ -27,7 +27,7 @@ export interface DecisionEngine {
   recommend(input: RoutingContextInput): Promise<EngineRecommendation>;
 }
 
-const DEFAULT_CHEAP_MODEL = "openrouter/nvidia/nemotron-3.5-super-vl:free";
+const DEFAULT_CHEAP_MODEL = "requesty/nvidia/nemotron-3.5-lightning-30b-a3b";
 const DEFAULT_FRONTIER_MODEL = "gemini/gemini-3.8-flash";
 
 function pickEngineModel(
@@ -119,16 +119,28 @@ export class LlmAdvisorEngine implements DecisionEngine {
   async recommend(input: RoutingContextInput): Promise<EngineRecommendation> {
     const cheapModel = pickEngineModel(input, "cheap", DEFAULT_CHEAP_MODEL);
     const frontierModel = pickEngineModel(input, "frontier", DEFAULT_FRONTIER_MODEL);
-    const rawKeys = Array.from(
-      new Set(
-        [
-          ...(process.env.OPENROUTER_API_KEYS ?? "").split(","),
-          process.env.OPENROUTER_API_KEY ?? "",
-        ]
-          .map((k) => k.trim())
-          .filter(Boolean)
-      )
-    );
+    const collectKeys = (poolEnv: string | undefined, singleEnv: string | undefined): string[] =>
+      Array.from(
+        new Set(
+          [...(poolEnv ?? "").split(","), singleEnv ?? ""]
+            .map((k) => k.trim().replace(/^["']+|["']+$/g, "").trim())
+            .filter(Boolean)
+        )
+      );
+    const rqKeys = collectKeys(process.env.REQUESTY_API_KEYS, process.env.REQUESTY_API_KEY);
+    const orKeys = collectKeys(process.env.OPENROUTER_API_KEYS, process.env.OPENROUTER_API_KEY);
+    const advisorProvider =
+      rqKeys.length > 0
+        ? {
+            endpoint: "https://router.requesty.ai/v1/chat/completions",
+            model: "nvidia/nemotron-3.5-lightning-30b-a3b",
+            keys: rqKeys,
+          }
+        : {
+            endpoint: "https://openrouter.ai/api/v1/chat/completions",
+            model: "nvidia/nemotron-3.5-super-vl:free",
+            keys: orKeys,
+          };
     const inputsSummary = {
       level: input.level,
       turnIndex: input.turnIndex,
@@ -137,13 +149,13 @@ export class LlmAdvisorEngine implements DecisionEngine {
       turnsWithoutProgress: input.turnsWithoutProgress,
     };
 
-    if (rawKeys.length === 0) {
+    if (advisorProvider.keys.length === 0) {
       return {
         engineName: this.name,
         suggestedModel: frontierModel,
         suggestedEffort: "high",
         confidence: 0.4,
-        reason: "OPENROUTER_API_KEY/OPENROUTER_API_KEYS missing for LLM advisor; defaulting to higher tier.",
+        reason: "REQUESTY_API_KEY/OPENROUTER_API_KEY missing for LLM advisor; defaulting to higher tier.",
         inputsSummary,
       };
     }
@@ -159,18 +171,18 @@ export class LlmAdvisorEngine implements DecisionEngine {
       let lastStatus = 0;
       let data: { choices?: Array<{ message?: { content?: string } }> } | null = null;
 
-      for (let i = 0; i < rawKeys.length; i++) {
+      for (let i = 0; i < advisorProvider.keys.length; i++) {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 5000);
 
-        const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+        const response = await fetch(advisorProvider.endpoint, {
           method: "POST",
           headers: {
-            Authorization: `Bearer ${rawKeys[i]}`,
+            Authorization: `Bearer ${advisorProvider.keys[i]}`,
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            model: "nvidia/nemotron-3.5-super-vl:free",
+            model: advisorProvider.model,
             messages: [{ role: "user", content: prompt }],
             temperature: 0,
             max_tokens: 120,
@@ -187,7 +199,7 @@ export class LlmAdvisorEngine implements DecisionEngine {
           break;
         }
         // Rotate to next key on 429/503/402; never retry 413
-        if ((response.status === 429 || response.status === 503 || response.status === 402) && i + 1 < rawKeys.length) {
+        if ((response.status === 429 || response.status === 503 || response.status === 402) && i + 1 < advisorProvider.keys.length) {
           continue;
         }
         throw new Error(`HTTP ${response.status}`);

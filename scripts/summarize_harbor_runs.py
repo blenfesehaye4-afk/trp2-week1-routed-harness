@@ -42,8 +42,12 @@ def resolve_model_cfg(policy: dict[str, Any], model_name: str) -> dict[str, Any]
     if model_name in models:
         return models[model_name]
     if model_name:
+        normalized = model_name
+        for prefix in ("openai/", "harbor-endpoint/"):
+            if normalized.startswith(prefix):
+                normalized = normalized[len(prefix):]
         for key, candidate in models.items():
-            if candidate.get("model_id") == model_name or key.endswith(f"/{model_name}"):
+            if candidate.get("model_id") in (model_name, normalized) or key.endswith(f"/{normalized}"):
                 return candidate
     return None
 

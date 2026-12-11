@@ -188,7 +188,8 @@ function Invoke-HarborBatch {
         [string[]]$TargetTasks,
         [string]$ModelName = "",
         [string]$RouterEngine = "",
-        [string]$RouterDisabled = ""
+        [string]$RouterDisabled = "",
+        [string[]]$ExtraArgs = @()
     )
 
     if ($RouterEngine) { $env:PI_ROUTER_ENGINE = $RouterEngine } else { Remove-Item Env:PI_ROUTER_ENGINE -ErrorAction SilentlyContinue }
@@ -219,6 +220,9 @@ function Invoke-HarborBatch {
         if ($ModelName) {
             $argsList += @("-m", $ModelName)
         }
+        if ($ExtraArgs.Count -gt 0) {
+            $argsList += $ExtraArgs
+        }
 
         Write-Host "`n=== Running [$BatchName] on $taskRef (env=$EnvType, target=$($targetArgs -join ' ')) ==="
         $exitCode = Invoke-HarborChecked -Arguments $argsList
@@ -229,10 +233,22 @@ function Invoke-HarborBatch {
     }
 }
 
+function Initialize-PrimarySingleKeys {
+    if (-not $env:REQUESTY_API_KEY -and $env:REQUESTY_API_KEYS) {
+        $first = ($env:REQUESTY_API_KEYS -split "," | ForEach-Object { $_.Trim().Trim('"').Trim("'") } | Where-Object { $_ } | Select-Object -First 1)
+        if ($first) { $env:REQUESTY_API_KEY = ($first -replace "^(?i)bearer\s+", "") }
+    }
+    if (-not $env:GEMINI_API_KEY -and $env:GEMINI_API_KEYS) {
+        $first = ($env:GEMINI_API_KEYS -split "," | ForEach-Object { $_.Trim().Trim('"').Trim("'") } | Where-Object { $_ } | Select-Object -First 1)
+        if ($first) { $env:GEMINI_API_KEY = ($first -replace "^(?i)bearer\s+", "") }
+    }
+}
+
 function Assert-ProviderKeys {
-    $hasOr = [bool]($env:OPENROUTER_API_KEY -or $env:OPENROUTER_API_KEYS)
+    Initialize-PrimarySingleKeys
+    $hasRq = [bool]($env:REQUESTY_API_KEY -or $env:REQUESTY_API_KEYS)
     $hasGem = [bool]($env:GEMINI_API_KEY -or $env:GEMINI_API_KEYS)
-    if (-not $hasOr) { throw "Missing OPENROUTER_API_KEY or OPENROUTER_API_KEYS in environment." }
+    if (-not $hasRq) { throw "Missing REQUESTY_API_KEY or REQUESTY_API_KEYS in environment." }
     if (-not $hasGem) { throw "Missing GEMINI_API_KEY or GEMINI_API_KEYS in environment." }
 }
 
@@ -270,7 +286,7 @@ def http_json(url, method="GET", headers=None, payload=None):
         req_headers.setdefault("Content-Type", "application/json")
     req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=15, context=ctx) as resp:
+        with urllib.request.urlopen(req, timeout=20, context=ctx) as resp:
             body = resp.read().decode("utf-8", errors="replace")
             return resp.status, json.loads(body) if body else {}
     except urllib.error.HTTPError as exc:
@@ -283,27 +299,33 @@ def http_json(url, method="GET", headers=None, payload=None):
     except Exception as exc:
         return 0, {"error": type(exc).__name__}
 
-or_pool = build_pool("openrouter", "OPENROUTER_API_KEYS", "OPENROUTER_API_KEY")
+rq_pool = build_pool("requesty", "REQUESTY_API_KEYS", "REQUESTY_API_KEY")
 gem_pool = build_pool("gemini", "GEMINI_API_KEYS", "GEMINI_API_KEY")
+or_pool = build_pool("openrouter", "OPENROUTER_API_KEYS", "OPENROUTER_API_KEY")
+requesty_model_id = "nvidia/nemotron-3.5-lightning-30b-a3b"
 gemini_model_id = "gemini-3.8-flash"
 
 failed = False
 
-for label, key in or_pool:
-    status, data = http_json(
-        "https://openrouter.ai/api/v1/key",
-        headers={"Authorization": f"Bearer {key}"},
-    )
-    if status == 200:
-        d = data.get("data", {}) if isinstance(data, dict) else {}
-        meta = (
-            f"limit={d.get('limit')}, limit_remaining={d.get('limit_remaining')}, "
-            f"usage={d.get('usage')}, is_free_tier={d.get('is_free_tier')}, rate_limit={d.get('rate_limit')}"
+for label, key in rq_pool:
+    headers = {"Authorization": f"Bearer {key}"}
+    status, data = http_json("https://router.requesty.ai/v1/models", headers=headers)
+    if status == 200 and probe_gen:
+        status, data = http_json(
+            "https://router.requesty.ai/v1/chat/completions",
+            method="POST",
+            headers=headers,
+            payload={
+                "model": requesty_model_id,
+                "messages": [{"role": "user", "content": "ok"}],
+                "max_tokens": 1,
+            },
         )
-        print(f"PASS [openrouter] {label}: HTTP {status} ({meta})")
+    if status == 200:
+        print(f"PASS [requesty] {label}: HTTP {status} (model={requesty_model_id}, generate_probe={probe_gen})")
     else:
-        err_msg = data.get("error", data) if isinstance(data, dict) else data
-        print(f"FAIL [openrouter] {label}: HTTP {status} ({err_msg})")
+        err = data.get("error", data) if isinstance(data, dict) else data
+        print(f"FAIL [requesty] {label}: HTTP {status} ({err})")
         failed = True
 
 for label, key in gem_pool:
@@ -328,6 +350,20 @@ for label, key in gem_pool:
         print(f"FAIL [gemini] {label}: HTTP {status} ({err_detail})")
         failed = True
 
+if not or_pool:
+    print("INFO [openrouter] Optional backup unset; primary runs use Requesty + Google AI Studio.")
+else:
+    for label, key in or_pool:
+        status, data = http_json(
+            "https://openrouter.ai/api/v1/key",
+            headers={"Authorization": f"Bearer {key}"},
+        )
+        if status == 200:
+            d = data.get("data", {}) if isinstance(data, dict) else {}
+            print(f"INFO [openrouter] {label}: HTTP {status} (limit_remaining={d.get('limit_remaining')})")
+        else:
+            print(f"WARN [openrouter] {label}: HTTP {status} (optional backup unavailable; non-fatal)")
+
 sys.exit(1 if failed else 0)
 '@
 
@@ -338,9 +374,19 @@ sys.exit(1 if failed else 0)
     $ErrorActionPreference = $prevPref
     Remove-Item Env:COPPERLINE_PROBE_GENERATE -ErrorAction SilentlyContinue
     if ($exitCode -ne 0) {
-        throw "Provider key preflight failed (HTTP 401/403/404 or unreachable endpoint). Fix your exported keys/model before launching Harbor."
+        throw "Provider key preflight failed for Requesty or Gemini. Fix your exported keys before launching Harbor."
     }
 }
+
+$RequestyRoutedArgs = @("--api-key-name", "REQUESTY_API_KEY")
+$RequestyBaselineArgs = @(
+    "--base-url", "https://router.requesty.ai/v1",
+    "--api-key-name", "REQUESTY_API_KEY",
+    "--ak", "model_api=openai-completions",
+    "--ak", "context_window=1048576",
+    "--ak", "max_output_tokens=65536",
+    "--ak", "reasoning_effort=low"
+)
 
 switch ($Phase) {
     "check-keys" {
@@ -355,8 +401,9 @@ switch ($Phase) {
             -BatchName "week1-final-smoke" `
             -AgentSpec "harbor_adapter.routed_pi:RoutedPiAgent" `
             -TargetTasks @($Tasks[0]) `
-            -ModelName "openrouter/nvidia/nemotron-3.5-super-vl:free" `
-            -RouterEngine $RouterEngine
+            -ModelName "requesty/nvidia/nemotron-3.5-lightning-30b-a3b" `
+            -RouterEngine $RouterEngine `
+            -ExtraArgs $RequestyRoutedArgs
     }
     { $_ -in @("best", "routed") } {
         Test-ProviderKeys
@@ -364,8 +411,9 @@ switch ($Phase) {
             -BatchName "week1-final-best" `
             -AgentSpec "harbor_adapter.routed_pi:RoutedPiAgent" `
             -TargetTasks $Tasks `
-            -ModelName "openrouter/nvidia/nemotron-3.5-super-vl:free" `
-            -RouterEngine $RouterEngine
+            -ModelName "requesty/nvidia/nemotron-3.5-lightning-30b-a3b" `
+            -RouterEngine $RouterEngine `
+            -ExtraArgs $RequestyRoutedArgs
     }
     "baseline-b" {
         Test-ProviderKeys
@@ -373,7 +421,8 @@ switch ($Phase) {
             -BatchName "week1-final-baseline-b" `
             -AgentSpec "pi" `
             -TargetTasks $Tasks `
-            -ModelName "openrouter/nvidia/nemotron-3.5-super-vl:free"
+            -ModelName "openai/nvidia/nemotron-3.5-lightning-30b-a3b" `
+            -ExtraArgs $RequestyBaselineArgs
     }
     "baseline-a" {
         Test-ProviderKeys
@@ -385,8 +434,17 @@ switch ($Phase) {
     }
     "baselines" {
         Test-ProviderKeys
-        Invoke-HarborBatch -BatchName "week1-final-baseline-b" -AgentSpec "pi" -TargetTasks $Tasks -ModelName "openrouter/nvidia/nemotron-3.5-super-vl:free"
-        Invoke-HarborBatch -BatchName "week1-final-baseline-a" -AgentSpec "pi" -TargetTasks $Tasks -ModelName "gemini/gemini-3.8-flash"
+        Invoke-HarborBatch `
+            -BatchName "week1-final-baseline-b" `
+            -AgentSpec "pi" `
+            -TargetTasks $Tasks `
+            -ModelName "openai/nvidia/nemotron-3.5-lightning-30b-a3b" `
+            -ExtraArgs $RequestyBaselineArgs
+        Invoke-HarborBatch `
+            -BatchName "week1-final-baseline-a" `
+            -AgentSpec "pi" `
+            -TargetTasks $Tasks `
+            -ModelName "gemini/gemini-3.8-flash"
     }
     "export" {
         Invoke-ExportRunsAndTraces

@@ -59,6 +59,7 @@ interface PolicyConfig {
     hold_model_when_disabled: boolean;
   };
   provider_budget_rules?: {
+    soft_max_requests_per_task_requesty?: number;
     soft_max_requests_per_task_openrouter: number;
     soft_max_requests_per_task_google: number;
     google_min_request_interval_ms: number;
@@ -151,6 +152,31 @@ export default function routedHarnessExtension(pi: any) {
   const engine: DecisionEngine = createDecisionEngine(process.env.PI_ROUTER_ENGINE);
   const tracePath = getTracePath();
 
+  // Register Requesty provider dynamically so standalone Pi runs resolve requesty/... cleanly
+  if (typeof pi.registerProvider === "function") {
+    const requestyModels = Object.values(policy.allowed_models)
+      .filter((cfg) => cfg.provider === "requesty")
+      .map((cfg) => ({
+        id: cfg.model_id,
+        name: `${cfg.model_id} (Requesty Free)`,
+        reasoning: true,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 1048576,
+        maxTokens: 65536,
+      }));
+    if (requestyModels.length > 0) {
+      pi.registerProvider("requesty", {
+        name: "Requesty",
+        baseUrl: "https://router.requesty.ai/v1",
+        apiKey: "$REQUESTY_API_KEY",
+        api: "openai-completions",
+        authHeader: true,
+        models: requestyModels,
+      });
+    }
+  }
+
   let routingEnabled = process.env.PI_ROUTER_DISABLED !== "1";
   let currentModel = policy.default_model;
   let currentEffort: "low" | "medium" | "high" =
@@ -205,11 +231,12 @@ export default function routedHarnessExtension(pi: any) {
   }
 
   const providerKeyPools: Record<string, Array<{ label: string; key: string }>> = {
+    requesty: buildKeyPool("requesty", process.env.REQUESTY_API_KEYS, process.env.REQUESTY_API_KEY),
     openrouter: buildKeyPool("openrouter", process.env.OPENROUTER_API_KEYS, process.env.OPENROUTER_API_KEY),
     google: buildKeyPool("gemini", process.env.GEMINI_API_KEYS, process.env.GEMINI_API_KEY),
   };
-  const activeKeyIndices: Record<string, number> = { openrouter: 0, google: 0 };
-  const keyRotationsInTurn: Record<string, number> = { openrouter: 0, google: 0 };
+  const activeKeyIndices: Record<string, number> = { requesty: 0, openrouter: 0, google: 0 };
+  const keyRotationsInTurn: Record<string, number> = { requesty: 0, openrouter: 0, google: 0 };
   const provider429Counts = new Map<string, number>();
   const provider503Counts = new Map<string, number>();
   let lastHttpStatus: number | null = null;
@@ -221,6 +248,13 @@ export default function routedHarnessExtension(pi: any) {
   const providerRequestCounts = new Map<string, number>();
   let lastGoogleRequestTimestampMs: number | null = null;
   let sawEditOrWriteError = false;
+
+  const anyKeysConfigured = Object.values(providerKeyPools).some((p) => p.length > 0);
+  function hasProviderKey(provider: string | undefined): boolean {
+    if (!provider) return false;
+    if (!anyKeysConfigured) return true;
+    return (providerKeyPools[provider]?.length ?? 0) > 0;
+  }
 
   function getActiveKeyLabel(provider: string): string {
     const pool = providerKeyPools[provider];
@@ -275,6 +309,9 @@ export default function routedHarnessExtension(pi: any) {
   function getEffectiveSoftBudget(provider: string): number {
     const rules = policy.provider_budget_rules;
     const keyCount = Math.max(1, providerKeyPools[provider]?.length ?? 1);
+    if (provider === "requesty") {
+      return (rules?.soft_max_requests_per_task_requesty ?? 30) * keyCount;
+    }
     if (provider === "openrouter") {
       return (rules?.soft_max_requests_per_task_openrouter ?? 10) * keyCount;
     }
@@ -317,6 +354,11 @@ export default function routedHarnessExtension(pi: any) {
   ): string {
     const resolvedTier = tier === "standard" ? "frontier" : tier;
     for (const [key, cfg] of Object.entries(policy.allowed_models)) {
+      if (cfg.tier === resolvedTier && cfg.provider !== excludeProvider && hasProviderKey(cfg.provider)) {
+        return key;
+      }
+    }
+    for (const [key, cfg] of Object.entries(policy.allowed_models)) {
       if (cfg.tier === resolvedTier && cfg.provider !== excludeProvider) return key;
     }
     for (const [key, cfg] of Object.entries(policy.allowed_models)) {
@@ -344,7 +386,9 @@ export default function routedHarnessExtension(pi: any) {
     const candidates = Object.entries(policy.allowed_models)
       .filter(
         ([, cfg]) =>
-          cfg.provider !== blockedProvider && !isProviderInCooldown(cfg.provider, nowMs)
+          cfg.provider !== blockedProvider &&
+          hasProviderKey(cfg.provider) &&
+          !isProviderInCooldown(cfg.provider, nowMs)
       )
       .sort((a, b) => TIER_RANK[a[1].tier] - TIER_RANK[b[1].tier]);
 
@@ -667,6 +711,7 @@ export default function routedHarnessExtension(pi: any) {
       const altEntry = Object.entries(policy.allowed_models).find(
         ([, cfg]) =>
           cfg.provider !== postCooldownProvider &&
+          hasProviderKey(cfg.provider) &&
           !isProviderInCooldown(cfg.provider, now) &&
           hasRemainingSoftBudget(cfg.provider)
       );
@@ -691,6 +736,7 @@ export default function routedHarnessExtension(pi: any) {
         ([k, cfg]) =>
           k !== candidateModel &&
           cfg.provider !== slowProvider &&
+          hasProviderKey(cfg.provider) &&
           !isProviderInCooldown(cfg.provider, now) &&
           hasRemainingSoftBudget(cfg.provider) &&
           TIER_RANK[cfg.tier] >= (requiredTier ? TIER_RANK[requiredTier] : 1)
@@ -911,7 +957,7 @@ export default function routedHarnessExtension(pi: any) {
     const active = pool[activeIdx];
     if (!active) return;
 
-    if (provider === "openrouter") {
+    if (provider === "requesty" || provider === "openrouter") {
       event.headers["Authorization"] = `Bearer ${active.key}`;
     } else if (provider === "google" && activeIdx > 0) {
       event.headers["x-goog-api-key"] = active.key;
@@ -975,7 +1021,7 @@ export default function routedHarnessExtension(pi: any) {
     if (isErrorStop) {
       const errInfo = parseProviderErrorInfo(msg.errorMessage);
       const failedProvider =
-        msg.provider ?? policy.allowed_models[activeModelKey]?.provider ?? "openrouter";
+        msg.provider ?? policy.allowed_models[activeModelKey]?.provider ?? "requesty";
       consecutiveFailures += 1;
       consecutiveCleanTurns = 0;
       lastToolFailed = true;
@@ -1084,6 +1130,7 @@ export default function routedHarnessExtension(pi: any) {
     } else {
       provider429Counts.clear();
       provider503Counts.clear();
+      keyRotationsInTurn.requesty = 0;
       keyRotationsInTurn.openrouter = 0;
       keyRotationsInTurn.google = 0;
       if (cRead === 0 && cWrite === 0) {
@@ -1242,6 +1289,7 @@ export default function routedHarnessExtension(pi: any) {
         const altEntry = Object.entries(policy.allowed_models).find(
           ([, cfg]) =>
             cfg.provider !== desiredProvider &&
+            hasProviderKey(cfg.provider) &&
             !isProviderInCooldown(cfg.provider) &&
             hasRemainingSoftBudget(cfg.provider)
         );
