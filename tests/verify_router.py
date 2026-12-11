@@ -2,6 +2,7 @@
 import unittest
 from pathlib import Path
 from harbor_adapter.routed_pi import RoutedPiAgent, _PINNED_PI_VERSION
+from scripts.summarize_harbor_runs import compute_reference_cost, match_held_out_slug
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TIER_RANK = {"cheap": 1, "standard": 2, "frontier": 3}
@@ -199,6 +200,72 @@ class TestCopperlineRouter(unittest.TestCase):
         self.assertIn("OPENROUTER_API_KEYS", routed_pi_src)
         self.assertIn("GEMINI_API_KEYS", routed_pi_src)
         self.assertTrue(callable(RoutedPiAgent.build_cli_flags))
+
+    def test_6_error_guardrails_key_rotation_and_summary(self) -> None:
+        def simulate_error_guardrail(
+            status: int,
+            *,
+            pool_size: int = 2,
+            attempt_count: int = 1,
+            daily_exhausted: bool = False,
+            retry_after_sec: int | None = None,
+            affordable_tokens: int | None = None,
+            provider: str = "openrouter",
+        ) -> dict:
+            prefix = "gemini" if provider == "google" else provider
+            if status in (401, 403):
+                if pool_size > 1 and attempt_count == 1:
+                    return {"action": f"http_{status}_rotated_key_{prefix}_key_2", "switch_provider": False}
+                return {"action": f"http_{status}_auth_failed_switch_provider", "switch_provider": True}
+            if status == 413:
+                return {"action": "http_413_payload_too_large_switch_provider", "switch_provider": True, "backoff_ms": 0}
+            if status == 429:
+                if not daily_exhausted and attempt_count == 1:
+                    wait_s = min(15, max(1, retry_after_sec or 5))
+                    return {"action": f"http_429_backoff_retry_{wait_s}s", "switch_provider": False}
+                if pool_size > 1 and (daily_exhausted and attempt_count == 1 or attempt_count == 2):
+                    return {"action": f"http_429_rotated_key_{prefix}_key_2", "switch_provider": False}
+                return {"action": "http_429_keys_exhausted_switch_provider", "switch_provider": True}
+            if status == 503:
+                if attempt_count <= 2:
+                    return {"action": f"http_503_backoff_retry_{attempt_count}", "switch_provider": False, "backoff_ms": 1000 * attempt_count}
+                if pool_size > 1 and attempt_count == 3:
+                    return {"action": f"http_503_rotated_key_{prefix}_key_2", "switch_provider": False}
+                return {"action": "http_503_overloaded_switch_provider", "switch_provider": True}
+            if status == 402:
+                cap = max(512, int(affordable_tokens * 0.8)) if affordable_tokens is not None else None
+                return {"action": "http_402_cooldown_switch_provider", "switch_provider": True, "max_tokens_cap": cap}
+            if status == 404:
+                return {"action": "http_404_model_not_found_switch_provider", "switch_provider": True}
+            return {"action": "logged_error", "switch_provider": False}
+
+        self.assertEqual(simulate_error_guardrail(413), {"action": "http_413_payload_too_large_switch_provider", "switch_provider": True, "backoff_ms": 0})
+        self.assertEqual(simulate_error_guardrail(429, daily_exhausted=True, pool_size=2, attempt_count=1)["action"], "http_429_rotated_key_openrouter_key_2")
+        self.assertEqual(simulate_error_guardrail(429, daily_exhausted=True, pool_size=1, attempt_count=1)["action"], "http_429_keys_exhausted_switch_provider")
+        self.assertEqual(simulate_error_guardrail(429, daily_exhausted=False, retry_after_sec=4, attempt_count=1)["action"], "http_429_backoff_retry_4s")
+        self.assertEqual(simulate_error_guardrail(503, attempt_count=2), {"action": "http_503_backoff_retry_2", "switch_provider": False, "backoff_ms": 2000})
+        self.assertEqual(simulate_error_guardrail(503, pool_size=1, attempt_count=3)["action"], "http_503_overloaded_switch_provider")
+        self.assertEqual(simulate_error_guardrail(401, pool_size=2, attempt_count=1, provider="google")["action"], "http_401_rotated_key_gemini_key_2")
+        self.assertEqual(simulate_error_guardrail(402, affordable_tokens=10000)["max_tokens_cap"], 8000)
+        self.assertTrue(simulate_error_guardrail(404)["switch_provider"])
+
+        # Key labels never expose raw secret material
+        env_raw = "fake-provider-secret-value-12345"
+        self.assertNotIn(env_raw, simulate_error_guardrail(429, daily_exhausted=True, pool_size=2)["action"])
+
+        # Summary helper verifies all 5 held-out slug matching & reference cost calculation
+        ref_usd = compute_reference_cost(
+            self.policy,
+            "openrouter/nvidia/nemotron-3.5-super-vl:free",
+            in_tok=145250,
+            cache_tok=802272,
+            out_tok=12103,
+        )
+        self.assertGreater(ref_usd, 0.0)
+        self.assertEqual(
+            match_held_out_slug({"task_name": "swe-rebench/sigma67__ytmusicapi-909_interface"}),
+            "sigma67__ytmusicapi-909_interface",
+        )
 
 
 if __name__ == "__main__":

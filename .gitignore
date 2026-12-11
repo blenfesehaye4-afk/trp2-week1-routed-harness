@@ -1,7 +1,15 @@
-﻿jobs/
+﻿# Runtime artifacts, environments, and secrets
+jobs/
+runs/
 .venv/
+node_modules/
 __pycache__/
-.env
 *.pyc
+.env
+.env.*
+*.zip
+.vscode/
+
+# Local Pi reference docs & optional generated reports
 docs/pi-ref/
-interim/world/**/*.zip
+week1_final_summary.md

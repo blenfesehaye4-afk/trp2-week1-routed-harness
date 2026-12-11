@@ -1033,7 +1033,8 @@ export default function routedHarnessExtension(pi: any) {
       }
 
       if (pendingDecision) {
-        pendingDecision.key_label = getActiveKeyLabel(failedProvider);
+        pendingDecision.key_label =
+          pendingDecision.key_label || getActiveKeyLabel(failedProvider);
         pendingDecision.reason = `${actionTaken}: ${errInfo.reason ?? "provider_error"}`;
         pendingDecision.task_outcome = "error";
         pendingDecision.error_detail = {
