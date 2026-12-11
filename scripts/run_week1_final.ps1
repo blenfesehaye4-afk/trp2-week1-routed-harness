@@ -15,6 +15,8 @@ param(
 
     [bool]$SkipCompleted = $true,
 
+    [switch]$SkipKeyCheck,
+
     [string[]]$Tasks = @(
         "swe-rebench/copier-org__copier-2646",
         "swe-rebench/nesquena__hermes-webui-330_interface",
@@ -248,9 +250,12 @@ function Initialize-PrimarySingleKeys {
 }
 
 function Assert-ProviderKeys {
+    param([bool]$RequireGemini = $true)
     Initialize-PrimarySingleKeys
-    $hasGem = [bool]($env:GEMINI_API_KEY -or $env:GEMINI_API_KEYS)
-    if (-not $hasGem) { throw "Missing GEMINI_API_KEY or GEMINI_API_KEYS in environment." }
+    if ($RequireGemini) {
+        $hasGem = [bool]($env:GEMINI_API_KEY -or $env:GEMINI_API_KEYS)
+        if (-not $hasGem) { throw "Missing GEMINI_API_KEY or GEMINI_API_KEYS in environment." }
+    }
 }
 
 function Get-UniqueKeyPool {
@@ -284,78 +289,99 @@ function Get-UniqueKeyPool {
 }
 
 function Test-ProviderKeys {
-    param([bool]$ProbeGenerate = $false)
-    Assert-ProviderKeys
+    param(
+        [bool]$ProbeGenerate = $false,
+        [bool]$CheckKilo = $true,
+        [bool]$CheckGemini = $true
+    )
+    Assert-ProviderKeys -RequireGemini $CheckGemini
 
     $kiloModel = "nvidia/nemotron-3.5-lightning:free"
     $geminiModel = "gemini-3.8-flash"
     $failed = $false
 
-    $kiloPool = Get-UniqueKeyPool -Prefix "kilo" -PoolEnv $env:KILO_API_KEYS -SingleEnv $env:KILO_API_KEY -IgnorePublic $true
-    if ($kiloPool.Count -eq 0) {
-        $kiloTargets = @(@{ label = "kilo_public_free"; key = $null })
-    } else {
-        $kiloTargets = $kiloPool
-    }
-
-    foreach ($entry in $kiloTargets) {
-        $headers = @{}
-        if ($entry.key) {
-            $headers["Authorization"] = "Bearer $($entry.key)"
+    if ($CheckKilo) {
+        $kiloPool = Get-UniqueKeyPool -Prefix "kilo" -PoolEnv $env:KILO_API_KEYS -SingleEnv $env:KILO_API_KEY -IgnorePublic $true
+        if ($kiloPool.Count -eq 0) {
+            $kiloTargets = @(@{ label = "kilo_public_free"; key = $null })
+        } else {
+            $kiloTargets = $kiloPool
         }
-        $payload = @{
-            model = $kiloModel
-            messages = @(@{ role = "user"; content = "Reply with OK" })
-            max_tokens = 16
-        } | ConvertTo-Json -Depth 4
-        try {
-            $resp = Invoke-WebRequest -Uri "https://api.kilo.ai/api/gateway/chat/completions" -Method Post -Headers $headers -ContentType "application/json" -Body $payload -TimeoutSec 25 -UseBasicParsing
-            $status = [int]$resp.StatusCode
-            if ($status -eq 200) {
-                Write-Host "PASS [kilo] $($entry.label): HTTP $status (model=$kiloModel, public_unauth=$($null -eq $entry.key))"
-            } else {
-                Write-Host "FAIL [kilo] $($entry.label): HTTP $status"
+
+        foreach ($entry in $kiloTargets) {
+            $headers = @{}
+            if ($entry.key) {
+                $headers["Authorization"] = "Bearer $($entry.key)"
+            }
+            $payload = @{
+                model = $kiloModel
+                messages = @(@{ role = "user"; content = "Reply with OK" })
+                max_tokens = 16
+            } | ConvertTo-Json -Depth 4
+            try {
+                $resp = Invoke-WebRequest -Uri "https://api.kilo.ai/api/gateway/chat/completions" -Method Post -Headers $headers -ContentType "application/json" -Body $payload -TimeoutSec 25 -UseBasicParsing
+                $status = [int]$resp.StatusCode
+                if ($status -eq 200) {
+                    Write-Host "PASS [kilo] $($entry.label): HTTP $status (model=$kiloModel, public_unauth=$($null -eq $entry.key))"
+                } else {
+                    Write-Host "FAIL [kilo] $($entry.label): HTTP $status"
+                    $failed = $true
+                }
+            } catch {
+                $status = 0
+                if ($_.Exception.Response) {
+                    $status = [int]$_.Exception.Response.StatusCode
+                }
+                Write-Host "FAIL [kilo] $($entry.label): HTTP $status ($($_.Exception.Message))"
                 $failed = $true
             }
-        } catch {
-            $status = 0
-            if ($_.Exception.Response) {
-                $status = [int]$_.Exception.Response.StatusCode
-            }
-            Write-Host "FAIL [kilo] $($entry.label): HTTP $status ($($_.Exception.Message))"
-            $failed = $true
         }
     }
 
-    $gemPool = Get-UniqueKeyPool -Prefix "gemini" -PoolEnv $env:GEMINI_API_KEYS -SingleEnv $env:GEMINI_API_KEY
-    foreach ($entry in $gemPool) {
-        $payload = @{
-            contents = @(@{ parts = @(@{ text = "ok" }) })
-            generationConfig = @{ maxOutputTokens = 1 }
-        } | ConvertTo-Json -Depth 5
-        try {
-            # Never log the URL containing ?key=...
-            $resp = Invoke-WebRequest -Uri "https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=$($entry.key)" -Method Post -ContentType "application/json" -Body $payload -TimeoutSec 20 -UseBasicParsing
-            $status = [int]$resp.StatusCode
-            if ($status -eq 200) {
-                Write-Host "PASS [gemini] $($entry.label): HTTP $status (model=$geminiModel, generate_probe=True)"
-            } else {
-                Write-Host "FAIL [gemini] $($entry.label): HTTP $status"
+    if ($CheckGemini) {
+        $gemPool = Get-UniqueKeyPool -Prefix "gemini" -PoolEnv $env:GEMINI_API_KEYS -SingleEnv $env:GEMINI_API_KEY
+        foreach ($entry in $gemPool) {
+            $payload = @{
+                contents = @(@{ parts = @(@{ text = "ok" }) })
+                generationConfig = @{ maxOutputTokens = 1 }
+            } | ConvertTo-Json -Depth 5
+            try {
+                # Never log the URL containing ?key=...
+                $resp = Invoke-WebRequest -Uri "https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=$($entry.key)" -Method Post -ContentType "application/json" -Body $payload -TimeoutSec 20 -UseBasicParsing
+                $status = [int]$resp.StatusCode
+                if ($status -eq 200) {
+                    Write-Host "PASS [gemini] $($entry.label): HTTP $status (model=$geminiModel, generate_probe=True)"
+                } else {
+                    Write-Host "FAIL [gemini] $($entry.label): HTTP $status"
+                    $failed = $true
+                }
+            } catch {
+                $status = 0
+                if ($_.Exception.Response) {
+                    $status = [int]$_.Exception.Response.StatusCode
+                }
+                Write-Host "FAIL [gemini] $($entry.label): HTTP $status (Gemini key check failed)"
                 $failed = $true
             }
-        } catch {
-            $status = 0
-            if ($_.Exception.Response) {
-                $status = [int]$_.Exception.Response.StatusCode
-            }
-            Write-Host "FAIL [gemini] $($entry.label): HTTP $status (Gemini key check failed)"
-            $failed = $true
         }
     }
 
     if ($failed) {
-        throw "Provider key preflight failed for Kilo or Gemini. Fix connectivity or GEMINI_API_KEY before launching Harbor."
+        throw "Provider key preflight failed. Fix connectivity or exported keys before launching Harbor (or pass -SkipKeyCheck)."
     }
+}
+
+function Invoke-PreflightIfEnabled {
+    param(
+        [bool]$CheckKilo = $true,
+        [bool]$CheckGemini = $true
+    )
+    Initialize-PrimarySingleKeys
+    if ($SkipKeyCheck) {
+        Write-Host "[preflight] -SkipKeyCheck set; skipping remote provider checks (CheckKilo=$CheckKilo, CheckGemini=$CheckGemini)."
+        return
+    }
+    Test-ProviderKeys -CheckKilo $CheckKilo -CheckGemini $CheckGemini
 }
 
 $KiloAuthArgs = @("--api-key-name", "KILO_API_KEY")
@@ -368,7 +394,7 @@ switch ($Phase) {
         Invoke-HarborBatch -BatchName "week1-final-oracle" -AgentSpec "oracle" -TargetTasks $Tasks
     }
     "smoke" {
-        Test-ProviderKeys
+        Invoke-PreflightIfEnabled -CheckKilo $true -CheckGemini $true
         Invoke-HarborBatch `
             -BatchName "week1-final-smoke" `
             -AgentSpec "harbor_adapter.routed_pi:RoutedPiAgent" `
@@ -378,7 +404,7 @@ switch ($Phase) {
             -ExtraArgs $KiloAuthArgs
     }
     { $_ -in @("best", "routed") } {
-        Test-ProviderKeys
+        Invoke-PreflightIfEnabled -CheckKilo $true -CheckGemini $true
         Invoke-HarborBatch `
             -BatchName "week1-final-best" `
             -AgentSpec "harbor_adapter.routed_pi:RoutedPiAgent" `
@@ -388,7 +414,7 @@ switch ($Phase) {
             -ExtraArgs $KiloAuthArgs
     }
     "baseline-b" {
-        Test-ProviderKeys
+        Invoke-PreflightIfEnabled -CheckKilo $true -CheckGemini $false
         Invoke-HarborBatch `
             -BatchName "week1-final-baseline-b" `
             -AgentSpec "harbor_adapter.routed_pi:BaselineBPiAgent" `
@@ -397,7 +423,7 @@ switch ($Phase) {
             -ExtraArgs $KiloAuthArgs
     }
     "baseline-a" {
-        Test-ProviderKeys
+        Invoke-PreflightIfEnabled -CheckKilo $false -CheckGemini $true
         Invoke-HarborBatch `
             -BatchName "week1-final-baseline-a" `
             -AgentSpec "pi" `
@@ -405,7 +431,7 @@ switch ($Phase) {
             -ModelName "gemini/gemini-3.8-flash"
     }
     "baselines" {
-        Test-ProviderKeys
+        Invoke-PreflightIfEnabled -CheckKilo $true -CheckGemini $true
         Invoke-HarborBatch `
             -BatchName "week1-final-baseline-b" `
             -AgentSpec "harbor_adapter.routed_pi:BaselineBPiAgent" `
