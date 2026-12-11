@@ -35,11 +35,37 @@ class RoutedPiAgent(Pi):
         **kwargs: Any,
     ) -> Any:
         merged_env = dict(env or {})
-        # Pass both provider keys so cross-provider routing works inside Docker
-        for key_name in ("OPENROUTER_API_KEY", "GEMINI_API_KEY"):
+        # Pass single and comma-separated provider keys so cross-provider routing & rotation work inside Docker
+        for key_name in (
+            "OPENROUTER_API_KEY",
+            "OPENROUTER_API_KEYS",
+            "GEMINI_API_KEY",
+            "GEMINI_API_KEYS",
+        ):
             val = os.environ.get(key_name)
             if val and key_name not in merged_env:
-                merged_env[key_name] = val
+                cleaned = val.strip().strip('"').strip("'")
+                if key_name in ("OPENROUTER_API_KEY", "GEMINI_API_KEY") and cleaned.lower().startswith("bearer "):
+                    cleaned = cleaned[7:].strip()
+                if cleaned:
+                    merged_env[key_name] = cleaned
+
+        # Ensure primary single-key vars exist when only *_API_KEYS pools are provided
+        for single_key, pool_key in (
+            ("OPENROUTER_API_KEY", "OPENROUTER_API_KEYS"),
+            ("GEMINI_API_KEY", "GEMINI_API_KEYS"),
+        ):
+            if single_key not in merged_env and pool_key in merged_env:
+                first_key = next(
+                    (
+                        k.strip().strip('"').strip("'")
+                        for k in merged_env[pool_key].split(",")
+                        if k.strip().strip('"').strip("'")
+                    ),
+                    "",
+                )
+                if first_key:
+                    merged_env[single_key] = first_key
 
         # Pass router configuration and save traces inside Harbor's synced logs folder
         merged_env["PI_ROUTER_POLICY_PATH"] = f"{_REMOTE_ROUTER_DIR}/policy.json"

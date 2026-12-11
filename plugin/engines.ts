@@ -26,9 +26,8 @@ export interface DecisionEngine {
   recommend(input: RoutingContextInput): Promise<EngineRecommendation>;
 }
 
-const CHEAP_MODEL = "openrouter/google/gemini-2.5-flash-lite";
-const STANDARD_MODEL = "gemini/gemini-2.5-flash";
-const FRONTIER_MODEL = "gemini/gemini-2.5-pro";
+const CHEAP_MODEL = "openrouter/nvidia/nemotron-3.5-super-vl:free";
+const FRONTIER_MODEL = "gemini/gemini-3.8-flash";
 
 export class HeuristicFeatureEngine implements DecisionEngine {
   public readonly name = "heuristic-v1";
@@ -50,11 +49,11 @@ export class HeuristicFeatureEngine implements DecisionEngine {
         );
       return {
         engineName: this.name,
-        suggestedModel: looksComplex ? STANDARD_MODEL : CHEAP_MODEL,
-        suggestedEffort: looksComplex ? "medium" : "low",
+        suggestedModel: looksComplex ? FRONTIER_MODEL : CHEAP_MODEL,
+        suggestedEffort: looksComplex ? "high" : "low",
         confidence: 0.78,
         reason: looksComplex
-          ? "Fresh sub-task spec contains complex debugging keywords; recommending standard tier."
+          ? "Fresh sub-task spec contains complex debugging keywords; recommending frontier tier."
           : "Isolated sub-task with bounded spec; recommending cheap tier.",
         inputsSummary,
       };
@@ -75,13 +74,13 @@ export class HeuristicFeatureEngine implements DecisionEngine {
       };
     }
 
-    if (input.consecutiveFailures === 1 || input.prefixTokensEstimate > 25000) {
+    if (input.consecutiveFailures === 1 || input.prefixTokensEstimate > 20000) {
       return {
         engineName: this.name,
-        suggestedModel: STANDARD_MODEL,
-        suggestedEffort: "medium",
+        suggestedModel: FRONTIER_MODEL,
+        suggestedEffort: "high",
         confidence: 0.74,
-        reason: "Single failure or growing context suggests standard tier reasoning.",
+        reason: "Single failure or >20K context suggests escalation to Model A (gemini/gemini-3.8-flash).",
         inputsSummary,
       };
     }
@@ -101,7 +100,16 @@ export class LlmAdvisorEngine implements DecisionEngine {
   public readonly name = "llm-advisor-v1";
 
   async recommend(input: RoutingContextInput): Promise<EngineRecommendation> {
-    const apiKey = process.env.OPENROUTER_API_KEY;
+    const rawKeys = Array.from(
+      new Set(
+        [
+          ...(process.env.OPENROUTER_API_KEYS ?? "").split(","),
+          process.env.OPENROUTER_API_KEY ?? "",
+        ]
+          .map((k) => k.trim())
+          .filter(Boolean)
+      )
+    );
     const inputsSummary = {
       level: input.level,
       turnIndex: input.turnIndex,
@@ -110,13 +118,13 @@ export class LlmAdvisorEngine implements DecisionEngine {
       turnsWithoutProgress: input.turnsWithoutProgress,
     };
 
-    if (!apiKey) {
+    if (rawKeys.length === 0) {
       return {
         engineName: this.name,
-        suggestedModel: STANDARD_MODEL,
-        suggestedEffort: "medium",
+        suggestedModel: FRONTIER_MODEL,
+        suggestedEffort: "high",
         confidence: 0.4,
-        reason: "OPENROUTER_API_KEY missing for LLM advisor; defaulting to standard advice.",
+        reason: "OPENROUTER_API_KEY/OPENROUTER_API_KEYS missing for LLM advisor; defaulting to Model A.",
         inputsSummary,
       };
     }
@@ -129,32 +137,46 @@ export class LlmAdvisorEngine implements DecisionEngine {
     ].join("\n");
 
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 5000);
+      let lastStatus = 0;
+      let data: { choices?: Array<{ message?: { content?: string } }> } | null = null;
 
-      const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "google/gemini-2.5-flash-lite",
-          messages: [{ role: "user", content: prompt }],
-          temperature: 0,
-          max_tokens: 120,
-        }),
-        signal: controller.signal,
-      });
-      clearTimeout(timeout);
+      for (let i = 0; i < rawKeys.length; i++) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 5000);
 
-      if (!response.ok) {
+        const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${rawKeys[i]}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "nvidia/nemotron-3.5-super-vl:free",
+            messages: [{ role: "user", content: prompt }],
+            temperature: 0,
+            max_tokens: 120,
+          }),
+          signal: controller.signal,
+        });
+        clearTimeout(timeout);
+
+        lastStatus = response.status;
+        if (response.ok) {
+          data = (await response.json()) as {
+            choices?: Array<{ message?: { content?: string } }>;
+          };
+          break;
+        }
+        // Rotate to next key on 429/503/402; never retry 413
+        if ((response.status === 429 || response.status === 503 || response.status === 402) && i + 1 < rawKeys.length) {
+          continue;
+        }
         throw new Error(`HTTP ${response.status}`);
       }
 
-      const data = (await response.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-      };
+      if (!data) {
+        throw new Error(`HTTP ${lastStatus}`);
+      }
       const rawText = data.choices?.[0]?.message?.content ?? "";
       const jsonMatch = rawText.match(/\{[\s\S]*\}/);
       if (!jsonMatch) {
@@ -170,15 +192,15 @@ export class LlmAdvisorEngine implements DecisionEngine {
 
       const modelMap: Record<string, string> = {
         cheap: CHEAP_MODEL,
-        standard: STANDARD_MODEL,
+        standard: FRONTIER_MODEL,
         frontier: FRONTIER_MODEL,
       };
 
-      const suggestedModel = modelMap[parsed.tier ?? "standard"] ?? STANDARD_MODEL;
+      const suggestedModel = modelMap[parsed.tier ?? "frontier"] ?? FRONTIER_MODEL;
       const suggestedEffort =
         parsed.effort === "low" || parsed.effort === "medium" || parsed.effort === "high"
           ? parsed.effort
-          : "medium";
+          : "high";
       const confidence =
         typeof parsed.confidence === "number"
           ? Math.max(0, Math.min(1, parsed.confidence))
@@ -195,8 +217,8 @@ export class LlmAdvisorEngine implements DecisionEngine {
     } catch (err) {
       return {
         engineName: this.name,
-        suggestedModel: STANDARD_MODEL,
-        suggestedEffort: "medium",
+        suggestedModel: FRONTIER_MODEL,
+        suggestedEffort: "high",
         confidence: 0.35,
         reason: `LLM advisor fallback (${err instanceof Error ? err.message : "error"}).`,
         inputsSummary,

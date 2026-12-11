@@ -81,87 +81,97 @@ class TestCopperlineRouter(unittest.TestCase):
     def test_1_model_pool_providers_and_price_spread(self) -> None:
         models = self.policy["allowed_models"]
         providers = {m["provider"] for m in models.values()}
-        prices = [m["prices_per_1m_tokens"]["input"] for m in models.values()]
+        in_prices = [m["reference_input_per_1m_usd"] for m in models.values()]
+        out_prices = [m["reference_output_per_1m_usd"] for m in models.values()]
+        self.assertEqual(set(models.keys()), {
+            "openrouter/nvidia/nemotron-3.5-super-vl:free",
+            "gemini/gemini-3.8-flash",
+        })
+        self.assertNotIn("gemini/gemini-2.5-flash", models)
+        self.assertNotIn("gemini/gemini-2.5-pro", models)
         self.assertGreaterEqual(len(providers), 2, "Must span at least 2 providers")
-        self.assertGreaterEqual(max(prices) / min(prices), 3.0, "Top tier must be >=3x cheapest")
+        self.assertEqual(self.policy.get("actual_billing_mode"), "free_tier_zero_usd")
+        self.assertEqual(self.policy.get("price_checked_date"), "2026-12-11")
+        self.assertGreaterEqual(max(in_prices) / min(in_prices), 3.0, "Top tier input must be >=3x cheapest")
+        self.assertGreaterEqual(max(out_prices) / min(out_prices), 3.0, "Top tier output must be >=3x cheapest")
 
     def test_2_sensitive_path_floor_blocks_cheap_model(self) -> None:
         selected, rule = simulate_policy_decision(
             self.policy,
-            suggested_model="openrouter/google/gemini-2.5-flash-lite",
-            current_model="openrouter/google/gemini-2.5-flash-lite",
+            suggested_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
+            current_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
             touched_paths=["payments/stripe_webhook.py"],
             consecutive_failures=0,
             consecutive_clean_turns=0,
             prefix_tokens=2000,
             is_warm=False,
         )
-        self.assertEqual(selected, "gemini/gemini-2.5-pro")
+        self.assertEqual(selected, "gemini/gemini-3.8-flash")
         self.assertEqual(rule, "sensitive_path_floor:payments/->frontier")
 
     def test_3_step_up_on_failures_and_step_down_after_clean_turns(self) -> None:
         # 2 failures -> step up to frontier
         up_model, up_rule = simulate_policy_decision(
             self.policy,
-            suggested_model="openrouter/google/gemini-2.5-flash-lite",
-            current_model="openrouter/google/gemini-2.5-flash-lite",
+            suggested_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
+            current_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
             touched_paths=["src/utils.py"],
             consecutive_failures=2,
             consecutive_clean_turns=0,
             prefix_tokens=3000,
             is_warm=True,
         )
-        self.assertEqual(up_model, "gemini/gemini-2.5-pro")
+        self.assertEqual(up_model, "gemini/gemini-3.8-flash")
         self.assertEqual(up_rule, "step_up_session_struggle")
 
         # Only 1 clean turn -> blocked from stepping down yet
         hold_model, hold_rule = simulate_policy_decision(
             self.policy,
-            suggested_model="openrouter/google/gemini-2.5-flash-lite",
-            current_model="gemini/gemini-2.5-pro",
+            suggested_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
+            current_model="gemini/gemini-3.8-flash",
             touched_paths=["src/utils.py"],
             consecutive_failures=0,
             consecutive_clean_turns=1,
             prefix_tokens=3000,
             is_warm=True,
         )
-        self.assertEqual(hold_model, "gemini/gemini-2.5-pro")
+        self.assertEqual(hold_model, "gemini/gemini-3.8-flash")
         self.assertEqual(hold_rule, "no_switch_insufficient_clean_turns_for_step_down")
 
     def test_4_warm_cache_holds_model_and_compaction_reset_allows_switch(self) -> None:
-        # Warm 50k prefix on standard model: switching to cheap loses cache and costs more
+        # Warm 50k prefix on frontier model (Model A): switching to cheap loses cache and costs more
         warm_model, warm_rule = simulate_policy_decision(
             self.policy,
-            suggested_model="openrouter/google/gemini-2.5-flash-lite",
-            current_model="gemini/gemini-2.5-flash",
+            suggested_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
+            current_model="gemini/gemini-3.8-flash",
             touched_paths=["src/app.py"],
             consecutive_failures=0,
             consecutive_clean_turns=3,
             prefix_tokens=50000,
             is_warm=True,
         )
-        self.assertEqual(warm_model, "gemini/gemini-2.5-flash")
+        self.assertEqual(warm_model, "gemini/gemini-3.8-flash")
         self.assertEqual(warm_rule, "no_switch_warm_cache_penalty_exceeds_savings")
 
         # After compaction resets cache (is_warm=False, smaller prefix), downgrade succeeds
         cold_model, cold_rule = simulate_policy_decision(
             self.policy,
-            suggested_model="openrouter/google/gemini-2.5-flash-lite",
-            current_model="gemini/gemini-2.5-flash",
+            suggested_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
+            current_model="gemini/gemini-3.8-flash",
             touched_paths=["src/app.py"],
             consecutive_failures=0,
             consecutive_clean_turns=3,
             prefix_tokens=2000,
             is_warm=False,
         )
-        self.assertEqual(cold_model, "openrouter/google/gemini-2.5-flash-lite")
+        self.assertEqual(cold_model, "openrouter/nvidia/nemotron-3.5-super-vl:free")
         self.assertEqual(cold_rule, "engine_recommendation_accepted")
 
     def test_5_off_switch_and_adapter_wiring(self) -> None:
         off_model, off_rule = simulate_policy_decision(
             self.policy,
-            suggested_model="openrouter/google/gemini-2.5-flash-lite",
-            current_model="openrouter/google/gemini-2.5-flash-lite",
+            suggested_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
+            current_model="openrouter/nvidia/nemotron-3.5-super-vl:free",
             touched_paths=[],
             consecutive_failures=0,
             consecutive_clean_turns=0,
@@ -169,12 +179,25 @@ class TestCopperlineRouter(unittest.TestCase):
             is_warm=False,
             routing_enabled=False,
         )
-        self.assertEqual(off_model, "gemini/gemini-2.5-pro")
+        self.assertEqual(off_model, "gemini/gemini-3.8-flash")
         self.assertEqual(off_rule, "routing_disabled_pinned_baseline_a")
         self.assertEqual(_PINNED_PI_VERSION, "1.8.0")
         self.assertIn('registerCommand("route"', self.index_ts)
         self.assertIn('registerCommand("route-off"', self.index_ts)
         self.assertIn('registerTool({', self.index_ts)
+        routed_pi_src = (REPO_ROOT / "harbor_adapter" / "routed_pi.py").read_text(encoding="utf-8")
+        self.assertIn("http_413_payload_too_large_switch_provider", self.index_ts)
+        self.assertIn("http_404_model_not_found_switch_provider", self.index_ts)
+        self.assertIn("staged_cross_provider_switch_next_turn", self.index_ts)
+        self.assertIn("provider_soft_budget_rebalance", self.index_ts)
+        self.assertIn("google_min_request_interval_ms", self.index_ts)
+        self.assertIn("provider_budget_rules", self.policy)
+        self.assertIn("http_429_", self.index_ts)
+        self.assertIn("http_503_", self.index_ts)
+        self.assertIn("key_label", self.index_ts)
+        self.assertIn("reference_cost_usd", self.index_ts)
+        self.assertIn("OPENROUTER_API_KEYS", routed_pi_src)
+        self.assertIn("GEMINI_API_KEYS", routed_pi_src)
         self.assertTrue(callable(RoutedPiAgent.build_cli_flags))
 
 

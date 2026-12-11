@@ -1,52 +1,48 @@
 ﻿{
-  "policy_version": "1.0.0",
-  "description": "Copperline Pi Model Routing Policy - readable rules governing model selection, safety floors, and cache-aware switching.",
-  "default_model": "openrouter/google/gemini-2.5-flash-lite",
-  "pinned_baseline_a_model": "gemini/gemini-2.5-pro",
-  "pinned_baseline_b_model": "openrouter/google/gemini-2.5-flash-lite",
+  "policy_version": "1.1.0",
+  "description": "Copperline Pi Model Routing Policy - $0 free-tier two-provider routing with published reference pricing for stay/switch evaluation.",
+  "actual_billing_mode": "free_tier_zero_usd",
+  "price_checked_date": "2026-12-11",
+  "default_model": "openrouter/nvidia/nemotron-3.5-super-vl:free",
+  "pinned_baseline_a_model": "gemini/gemini-3.8-flash",
+  "pinned_baseline_b_model": "openrouter/nvidia/nemotron-3.5-super-vl:free",
   "cost_ceiling_usd_per_task": 1.50,
   "latency_target_ms": 8000,
   "allowed_models": {
-    "openrouter/google/gemini-2.5-flash-lite": {
+    "openrouter/nvidia/nemotron-3.5-super-vl:free": {
       "provider": "openrouter",
-      "model_id": "google/gemini-2.5-flash-lite",
+      "model_id": "nvidia/nemotron-3.5-super-vl:free",
       "tier": "cheap",
       "rank": 1,
       "default_effort": "low",
       "cache_ttl_seconds": 300,
+      "actual_billing_mode": "free_tier_zero_usd",
+      "price_checked_date": "2026-12-11",
+      "reference_input_per_1m_usd": 0.15,
+      "reference_output_per_1m_usd": 0.47,
       "prices_per_1m_tokens": {
-        "input": 0.10,
-        "output": 0.40,
-        "cache_read": 0.01,
-        "cache_write": 0.125
+        "input": 0.15,
+        "output": 0.47,
+        "cache_read": 0.05,
+        "cache_write": 0.1875
       }
     },
-    "gemini/gemini-2.5-flash": {
+    "gemini/gemini-3.8-flash": {
       "provider": "google",
-      "model_id": "gemini-2.5-flash",
-      "tier": "standard",
-      "rank": 2,
-      "default_effort": "medium",
-      "cache_ttl_seconds": 300,
-      "prices_per_1m_tokens": {
-        "input": 0.30,
-        "output": 2.50,
-        "cache_read": 0.03,
-        "cache_write": 0.375
-      }
-    },
-    "gemini/gemini-2.5-pro": {
-      "provider": "google",
-      "model_id": "gemini-2.5-pro",
+      "model_id": "gemini-3.8-flash",
       "tier": "frontier",
       "rank": 3,
       "default_effort": "high",
       "cache_ttl_seconds": 300,
+      "actual_billing_mode": "free_tier_zero_usd",
+      "price_checked_date": "2026-12-11",
+      "reference_input_per_1m_usd": 0.75,
+      "reference_output_per_1m_usd": 3.75,
       "prices_per_1m_tokens": {
-        "input": 1.25,
-        "output": 10.00,
-        "cache_read": 0.125,
-        "cache_write": 1.5625
+        "input": 0.75,
+        "output": 3.75,
+        "cache_read": 0.075,
+        "cache_write": 0.9375
       }
     }
   },
@@ -63,7 +59,7 @@
       },
       {
         "path_prefix": "security/",
-        "minimum_tier": "standard"
+        "minimum_tier": "frontier"
       }
     ]
   },
@@ -83,5 +79,13 @@
     "lookahead_turns_for_payback": 2,
     "block_switch_if_cost_ceiling_exceeded": true,
     "hold_model_when_disabled": true
+  },
+  "provider_budget_rules": {
+    "description": "Soft per-task provider budgets and Google 5-RPM spacing so 5 held-out tasks fit inside free-tier daily caps.",
+    "soft_max_requests_per_task_openrouter": 10,
+    "soft_max_requests_per_task_google": 4,
+    "google_min_request_interval_ms": 12500,
+    "escalate_on_edit_or_write_error": true,
+    "escalate_prefix_tokens_threshold": 20000
   }
 }
