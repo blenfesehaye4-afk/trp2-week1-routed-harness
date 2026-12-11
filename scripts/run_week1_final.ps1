@@ -161,10 +161,20 @@ function Test-TaskAlreadyPassed {
                 if (-not $data.PSObject.Properties["trial_name"]) { continue }
                 $haystack = "$($data.task_name) $($data.trial_name) $($data.task_id.path) $($data.config.task.path)"
                 if ($haystack -notmatch [regex]::Escape($taskSlug)) { continue }
-                $reward = [double]($data.verifier_result.rewards.reward)
-                if ($reward -ge 1.0 -and $null -eq $data.exception_info) {
-                    return $rf.FullName
+                if ($null -ne $data.exception_info) { continue }
+                if ($null -eq $data.verifier_result -or $null -eq $data.verifier_result.rewards -or $null -eq $data.verifier_result.rewards.reward) { continue }
+                $parentJobResult = Join-Path $rf.Directory.Parent.FullName "result.json"
+                if (Test-Path $parentJobResult) {
+                    $jobData = Get-Content $parentJobResult -Raw | ConvertFrom-Json
+                    if ($null -ne $jobData.stats -and [int]$jobData.stats.n_errored_trials -ne 0) {
+                        continue
+                    }
                 }
+                $reward = [double]($data.verifier_result.rewards.reward)
+                if ($BatchName -eq "week1-final-oracle" -and $reward -lt 1.0) {
+                    continue
+                }
+                return $rf.FullName
             } catch {
                 continue
             }
@@ -426,7 +436,7 @@ switch ($Phase) {
         Invoke-PreflightIfEnabled -CheckKilo $false -CheckGemini $true
         Invoke-HarborBatch `
             -BatchName "week1-final-baseline-a" `
-            -AgentSpec "pi" `
+            -AgentSpec "harbor_adapter.routed_pi:BaselineAPiAgent" `
             -TargetTasks $Tasks `
             -ModelName "gemini/gemini-3.8-flash"
     }
@@ -440,7 +450,7 @@ switch ($Phase) {
             -ExtraArgs $KiloAuthArgs
         Invoke-HarborBatch `
             -BatchName "week1-final-baseline-a" `
-            -AgentSpec "pi" `
+            -AgentSpec "harbor_adapter.routed_pi:BaselineAPiAgent" `
             -TargetTasks $Tasks `
             -ModelName "gemini/gemini-3.8-flash"
     }

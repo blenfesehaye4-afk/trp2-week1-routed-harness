@@ -2,10 +2,13 @@
 import tempfile
 import unittest
 from pathlib import Path
+from harbor.agents.installed.pi import Pi
 from harbor_adapter.routed_pi import (
+    BaselineAPiAgent,
     BaselineBPiAgent,
     RoutedPiAgent,
     _PINNED_PI_VERSION,
+    _build_hardened_pi_install_command,
     _build_kilo_models_json,
 )
 from scripts.export_runs_and_traces import export_from_jobs, sanitize_text
@@ -263,7 +266,23 @@ class TestCopperlineRouter(unittest.TestCase):
         )
         self.assertFalse(kilo_models["providers"]["kilo"]["authHeader"])
         self.assertTrue(callable(RoutedPiAgent.build_cli_flags))
+        self.assertTrue(callable(BaselineAPiAgent.build_cli_flags))
         self.assertTrue(callable(BaselineBPiAgent.build_cli_flags))
+        for cls in (BaselineAPiAgent, BaselineBPiAgent, RoutedPiAgent):
+            self.assertIsNot(cls.install, Pi.install)
+        with tempfile.TemporaryDirectory() as tmp_logs:
+            install_cmd = _build_hardened_pi_install_command(
+                RoutedPiAgent(logs_dir=Path(tmp_logs), model_name="kilo/nvidia/nemotron-3.5-lightning:free")
+            )
+        self.assertIn("METHOD=script", install_cmd)
+        self.assertIn("curl --http1.1 --retry 5 --retry-delay 3", install_cmd)
+        self.assertIn("git config --global http.version HTTP/1.1", install_cmd)
+        self.assertIn("for attempt in 1 2 3", install_cmd)
+        self.assertIn("sleep 5", install_cmd)
+        self.assertIn("@earendil-works/pi-coding-agent@1.8.0", install_cmd)
+        runner_ps1 = (REPO_ROOT / "scripts" / "run_week1_final.ps1").read_text(encoding="utf-8")
+        self.assertIn("n_errored_trials", runner_ps1)
+        self.assertIn("BaselineAPiAgent", runner_ps1)
 
     def test_6_error_guardrails_key_rotation_and_summary(self) -> None:
         def simulate_error_guardrail(

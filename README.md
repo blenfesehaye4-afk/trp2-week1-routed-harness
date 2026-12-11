@@ -6,7 +6,7 @@ Harbor-compatible Pi (`1.8.0`) model-routing extension, policy engine, and held-
 
 - **Pinned Pi:** `@earendil-works/pi-coding-agent@1.8.0`
 - **Pinned Harbor:** `0.28.0`
-- **Agent Adapters:** `harbor_adapter.routed_pi:RoutedPiAgent` (Best) & `harbor_adapter.routed_pi:BaselineBPiAgent` (pinned Model B) in [harbor_adapter/routed_pi.py](harbor_adapter/routed_pi.py)
+- **Agent Adapters:** `harbor_adapter.routed_pi:RoutedPiAgent` (Best), `harbor_adapter.routed_pi:BaselineAPiAgent` (pinned Model A), & `harbor_adapter.routed_pi:BaselineBPiAgent` (pinned Model B) in [harbor_adapter/routed_pi.py](harbor_adapter/routed_pi.py)
 
 ## Quickstart Commands
 
