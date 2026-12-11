@@ -182,7 +182,37 @@ class _HardenedPiInstallBase(Pi):
 
 
 class BaselineAPiAgent(_HardenedPiInstallBase):
-    """Un-routed Pi adapter pinned to Baseline A (Gemini) with hardened container install."""
+    """Un-routed Pi adapter pinned to Baseline A (Google Gemini) with hardened container install."""
+
+    @classmethod
+    @override
+    def resolve_model_connection_config(cls, model_name, resolve_env, **options):
+        from dataclasses import replace
+
+        access = super().resolve_model_connection_config(
+            model_name, resolve_env, **options
+        )
+        # Pi 1.8.0 expects provider slug "google" (not Harbor alias "gemini")
+        if access.provider == "gemini":
+            return replace(access, provider="google")
+        return access
+
+    @override
+    async def exec_as_agent(
+        self,
+        environment: BaseEnvironment,
+        *,
+        command: str,
+        env: dict[str, str] | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        merged_env = _forward_provider_env(dict(env or {}))
+        return await super().exec_as_agent(
+            environment,
+            command=command,
+            env=merged_env,
+            **kwargs,
+        )
 
 
 class BaselineBPiAgent(_HardenedPiInstallBase):

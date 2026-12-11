@@ -418,6 +418,7 @@ function Invoke-PreflightIfEnabled {
 }
 
 $KiloAuthArgs = @("--api-key-name", "KILO_API_KEY")
+$GeminiBaselineArgs = @("--api-key-name", "GEMINI_API_KEY")
 
 switch ($Phase) {
     "check-keys" {
@@ -461,7 +462,8 @@ switch ($Phase) {
             -BatchName "week1-final-baseline-a" `
             -AgentSpec "harbor_adapter.routed_pi:BaselineAPiAgent" `
             -TargetTasks $Tasks `
-            -ModelName "gemini/gemini-3.8-flash"
+            -ModelName "google/gemini-3.8-flash" `
+            -ExtraArgs $GeminiBaselineArgs
     }
     "baselines" {
         Invoke-PreflightIfEnabled -CheckKilo $true -CheckGemini $true
@@ -475,7 +477,8 @@ switch ($Phase) {
             -BatchName "week1-final-baseline-a" `
             -AgentSpec "harbor_adapter.routed_pi:BaselineAPiAgent" `
             -TargetTasks $Tasks `
-            -ModelName "gemini/gemini-3.8-flash"
+            -ModelName "google/gemini-3.8-flash" `
+            -ExtraArgs $GeminiBaselineArgs
     }
     "export" {
         Invoke-ExportRunsAndTraces

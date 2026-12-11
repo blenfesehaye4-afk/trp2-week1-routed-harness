@@ -283,6 +283,24 @@ class TestCopperlineRouter(unittest.TestCase):
         runner_ps1 = (REPO_ROOT / "scripts" / "run_week1_final.ps1").read_text(encoding="utf-8")
         self.assertIn("n_errored_trials", runner_ps1)
         self.assertIn("BaselineAPiAgent", runner_ps1)
+        self.assertIn("google/gemini-3.8-flash", runner_ps1)
+        google_split = compute_reference_cost_split(
+            self.policy,
+            "google/gemini-3.8-flash",
+            uncached_in_tok=100000,
+            cache_read_tok=0,
+            out_tok=10000,
+        )
+        self.assertAlmostEqual(google_split["uncached_in"], 0.075, places=6)
+        self.assertAlmostEqual(google_split["output"], 0.0375, places=6)
+        renv = lambda *names: next(((n, "dummy_val") for n in names if n == "GEMINI_API_KEY"), None)
+        conn_google = BaselineAPiAgent.resolve_model_connection_config(
+            "google/gemini-3.8-flash", renv, model_api_key_name="GEMINI_API_KEY"
+        )
+        self.assertIn("GEMINI_API_KEY", conn_google.env)
+        conn_gemini = BaselineAPiAgent.resolve_model_connection_config("gemini/gemini-3.8-flash", renv)
+        self.assertEqual(conn_gemini.provider, "google")
+        self.assertIn("GEMINI_API_KEY", conn_gemini.env)
 
     def test_6_error_guardrails_key_rotation_and_summary(self) -> None:
         def simulate_error_guardrail(
