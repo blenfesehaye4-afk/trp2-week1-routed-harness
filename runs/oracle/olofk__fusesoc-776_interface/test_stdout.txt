@@ -1,0 +1,73 @@
+Updated 1 path from 861c8f6
+============================= test session starts ==============================
+collecting ... collected 15 items
+
+tests/test_coremanager.py::test_deptree PASSED                           [  6%]
+tests/test_coremanager.py::test_copyto PASSED                            [ 13%]
+tests/test_coremanager.py::test_export PASSED                            [ 20%]
+tests/test_coremanager.py::test_override PASSED                          [ 26%]
+tests/test_coremanager.py::test_virtual PASSED                           [ 33%]
+tests/test_coremanager.py::test_virtual_conflict PASSED                  [ 40%]
+tests/test_coremanager.py::test_virtual_non_deterministic_virtual PASSED [ 46%]
+tests/test_coremanager.py::test_mapping_success_cases PASSED             [ 53%]
+tests/test_coremanager.py::test_mapping_failure_cases PASSED             [ 60%]
+tests/test_coremanager.py::test_lockfile PASSED                          [ 66%]
+tests/test_coremanager.py::test_lockfile_partial_warning PASSED          [ 73%]
+tests/test_coremanager.py::test_lockfile_version_warning PASSED          [ 80%]
+tests/test_coremanager.py::test_lockfile_no_file PASSED                  [ 86%]
+tests/test_coremanager.py::test_lockfile_no_file_create PASSED           [ 93%]
+tests/test_coremanager.py::test_find_cores_records_parse_errors PASSED   [100%]
+
+==================================== PASSES ====================================
+________________________________ test_override _________________________________
+------------------------------ Captured log call -------------------------------
+WARNING  fusesoc.coremanager:coremanager.py:84 Replacing ::basic:0 in /testbed/tests/capi2_cores/override/1 with the version found in /testbed/tests/capi2_cores/override/2
+____________________ test_virtual_non_deterministic_virtual ____________________
+------------------------------ Captured log call -------------------------------
+WARNING  fusesoc.coremanager:coremanager.py:399 Non-deterministic selection of virtual core ::someinterface:0 selected ::impl1:0
+WARNING  fusesoc.coremanager:coremanager.py:399 Non-deterministic selection of virtual core ::someinterface:0 selected ::impl1:0
+__________________________ test_mapping_success_cases __________________________
+------------------------------ Captured log call -------------------------------
+WARNING  fusesoc.coremanager:coremanager.py:399 Non-deterministic selection of virtual core test_mapping:v:x:0 selected test_mapping:l:a:0
+WARNING  fusesoc.coremanager:coremanager.py:399 Non-deterministic selection of virtual core test_mapping:v:x:0 selected test_mapping:l:a:0
+WARNING  fusesoc.coremanager:coremanager.py:399 Non-deterministic selection of virtual core test_mapping:v:x:0 selected test_mapping:l:a:0
+________________________ test_lockfile_partial_warning _________________________
+------------------------------ Captured log call -------------------------------
+WARNING  fusesoc.coremanager:coremanager.py:405 Using lock file with partial list of cores
+WARNING  fusesoc.coremanager:coremanager.py:405 Using lock file with partial list of cores
+________________________ test_lockfile_version_warning _________________________
+------------------------------ Captured log call -------------------------------
+WARNING  fusesoc.coremanager:coremanager.py:144 Failed to pin core ::used:1.0 outside of dependency version ::used > 1.0
+WARNING  fusesoc.coremanager:coremanager.py:405 Using lock file with partial list of cores
+WARNING  fusesoc.coremanager:coremanager.py:144 Failed to pin core ::used:1.0 outside of dependency version ::used > 1.0
+WARNING  fusesoc.coremanager:coremanager.py:405 Using lock file with partial list of cores
+____________________________ test_lockfile_no_file _____________________________
+------------------------------ Captured log call -------------------------------
+WARNING  fusesoc.lockfile:lockfile.py:69 Lockfile /testbed/tests/lockfiles/missing.lock.yml not found
+_________________________ test_lockfile_no_file_create _________________________
+------------------------------ Captured log call -------------------------------
+WARNING  fusesoc.lockfile:lockfile.py:69 Lockfile /testbed/tests/lockfiles/created.lock.yml not found
+_____________________ test_find_cores_records_parse_errors _____________________
+------------------------------ Captured log call -------------------------------
+WARNING  fusesoc.coremanager:coremanager.py:493 Parse error. Ignoring file /tmp/pytest-of-root/pytest-0/test_find_cores_records_parse_0/broken.core: 
+Error validating data.filesets.fs.files must be array
+=========================== short test summary info ============================
+PASSED tests/test_coremanager.py::test_deptree
+PASSED tests/test_coremanager.py::test_copyto
+PASSED tests/test_coremanager.py::test_export
+PASSED tests/test_coremanager.py::test_override
+PASSED tests/test_coremanager.py::test_virtual
+PASSED tests/test_coremanager.py::test_virtual_conflict
+PASSED tests/test_coremanager.py::test_virtual_non_deterministic_virtual
+PASSED tests/test_coremanager.py::test_mapping_success_cases
+PASSED tests/test_coremanager.py::test_mapping_failure_cases
+PASSED tests/test_coremanager.py::test_lockfile
+PASSED tests/test_coremanager.py::test_lockfile_partial_warning
+PASSED tests/test_coremanager.py::test_lockfile_version_warning
+PASSED tests/test_coremanager.py::test_lockfile_no_file
+PASSED tests/test_coremanager.py::test_lockfile_no_file_create
+PASSED tests/test_coremanager.py::test_find_cores_records_parse_errors
+============================= 15 passed in 12.08s ==============================
+Updated 1 path from 861c8f6
+SWE-rebench results:
+PASSED

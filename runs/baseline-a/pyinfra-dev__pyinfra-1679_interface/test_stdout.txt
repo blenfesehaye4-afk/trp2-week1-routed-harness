@@ -1,0 +1,72 @@
+Updated 1 path from 772b60df
+============================= test session starts ==============================
+collecting ... collected 13 items
+
+tests/test_connectors/test_sshuserclient.py::TestSSHUserConfigMissing::test_load_ssh_config_no_exist PASSED [  7%]
+tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_connecttimeout_sets_timeout_kwarg FAILED [ 15%]
+tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_include_loop_ssh_config PASSED [ 23%]
+tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_invalid_ssh_config PASSED [ 30%]
+tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config PASSED [ 38%]
+tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_identity_agent PASSED [ 46%]
+tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_identity_agent_none PASSED [ 53%]
+tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_inline_comments PASSED [ 61%]
+tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_multiple_known_hosts PASSED [ 69%]
+tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_proxyjump FAILED [ 76%]
+tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_missing_hostkey PASSED [ 84%]
+tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_proxyjump_propagates_connecttimeout FAILED [ 92%]
+tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_test_paramiko_connect_kwargs PASSED [100%]
+
+=================================== FAILURES ===================================
+/testbed/tests/test_connectors/test_sshuserclient.py:372: AssertionError: assert None == 12
+/opt/conda/envs/testbed/lib/python3.13/unittest/mock.py:979: AssertionError: expected call not found.
+/testbed/tests/test_connectors/test_sshuserclient.py:395: AssertionError: assert None == 5
+==================================== PASSES ====================================
+____________ TestSSHUserConfigMissing.test_load_ssh_config_no_exist ____________
+------------------------------ Captured log call -------------------------------
+DEBUG    pyinfra:client.py:111 Loading SSH config: None
+________________ TestSSHUserConfig.test_include_loop_ssh_config ________________
+------------------------------ Captured log call -------------------------------
+DEBUG    pyinfra:client.py:111 Loading SSH config: None
+__________________ TestSSHUserConfig.test_invalid_ssh_config ___________________
+------------------------------ Captured log call -------------------------------
+DEBUG    pyinfra:client.py:111 Loading SSH config: None
+____________________ TestSSHUserConfig.test_load_ssh_config ____________________
+------------------------------ Captured log call -------------------------------
+DEBUG    pyinfra:client.py:111 Loading SSH config: None
+____________ TestSSHUserConfig.test_load_ssh_config_identity_agent _____________
+------------------------------ Captured log call -------------------------------
+DEBUG    pyinfra:client.py:111 Loading SSH config: None
+__________ TestSSHUserConfig.test_load_ssh_config_identity_agent_none __________
+------------------------------ Captured log call -------------------------------
+DEBUG    pyinfra:client.py:111 Loading SSH config: None
+____________ TestSSHUserConfig.test_load_ssh_config_inline_comments ____________
+------------------------------ Captured log call -------------------------------
+DEBUG    pyinfra:client.py:111 Loading SSH config: None
+_________ TestSSHUserConfig.test_load_ssh_config_multiple_known_hosts __________
+------------------------------ Captured log call -------------------------------
+DEBUG    pyinfra:client.py:111 Loading SSH config: None
+____________________ TestSSHUserConfig.test_missing_hostkey ____________________
+------------------------------ Captured log call -------------------------------
+WARNING  pyinfra:client.py:87 Added host key for new_host to known_hosts
+_____________ TestSSHUserConfig.test_test_paramiko_connect_kwargs ______________
+------------------------------ Captured log call -------------------------------
+DEBUG    pyinfra:client.py:111 Loading SSH config: None
+WARNING  pyinfra:client.py:141 Failed to load host keys from ~/.ssh/known_hosts: [Errno 2] No such file or directory: '~/.ssh/known_hosts'
+=========================== short test summary info ============================
+PASSED tests/test_connectors/test_sshuserclient.py::TestSSHUserConfigMissing::test_load_ssh_config_no_exist
+PASSED tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_include_loop_ssh_config
+PASSED tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_invalid_ssh_config
+PASSED tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config
+PASSED tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_identity_agent
+PASSED tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_identity_agent_none
+PASSED tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_inline_comments
+PASSED tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_multiple_known_hosts
+PASSED tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_missing_hostkey
+PASSED tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_test_paramiko_connect_kwargs
+FAILED tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_connecttimeout_sets_timeout_kwarg
+FAILED tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_proxyjump
+FAILED tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_proxyjump_propagates_connecttimeout
+========================= 3 failed, 10 passed in 0.74s =========================
+Updated 1 path from 772b60df
+SWE-rebench results:
+FAILED

@@ -1,0 +1,25 @@
+{
+  "type": "routing_receipt",
+  "plugin_loaded": true,
+  "policy_version": "1.3.0",
+  "actual_billing_mode": "free_tier_zero_usd",
+  "engine_name": "heuristic-v1",
+  "calls_total": 17,
+  "switch_count": 0,
+  "model_mix_turns": {
+    "kilo/nvidia/nemotron-3.5-lightning:free": 12,
+    "gemini/gemini-3.8-flash": 5
+  },
+  "actual_cost_usd": 0,
+  "reference_cost_usd": 0.010208,
+  "estimated_pinned_baseline_a_cost_usd": 0.053223,
+  "estimated_pinned_baseline_a_note": "Estimated counterfactual published reference cost if pinned to Baseline A; actual_cost_usd is $0 under free_tier_zero_usd.",
+  "estimated_savings_usd": 0.043015,
+  "cache_hit_rate_pct": 57.47,
+  "tokens": {
+    "uncached_input": 57824,
+    "cache_read": 78144,
+    "cache_write": 0,
+    "output": 1065
+  }
+}

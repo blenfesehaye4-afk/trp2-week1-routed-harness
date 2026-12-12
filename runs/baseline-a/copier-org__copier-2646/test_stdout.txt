@@ -1,0 +1,72 @@
+Updated 0 paths from 381a569
+============================= test session starts ==============================
+created: 12/12 workers
+12 workers [7 items]
+
+scheduling tests via LoadScheduling
+
+tests/test_cleanup.py::test_no_cleanup_when_template_in_parent_folder 
+tests/test_cleanup.py::test_no_cleanup_when_folder_existed 
+tests/test_cleanup.py::test_cleanup_on_interrupt_during_update_task 
+tests/test_cleanup.py::test_cleanup 
+tests/test_cleanup.py::test_cleanup_on_interrupt_during_git_clone 
+tests/test_cleanup.py::test_cleanup_on_interrupt_during_copy_task 
+tests/test_cleanup.py::test_do_not_cleanup 
+[gw3] [ 14%] PASSED tests/test_cleanup.py::test_no_cleanup_when_template_in_parent_folder 
+[gw0] [ 28%] PASSED tests/test_cleanup.py::test_cleanup 
+[gw2] [ 42%] PASSED tests/test_cleanup.py::test_no_cleanup_when_folder_existed 
+[gw1] [ 57%] PASSED tests/test_cleanup.py::test_do_not_cleanup 
+[gw6] [ 71%] FAILED tests/test_cleanup.py::test_cleanup_on_interrupt_during_git_clone 
+[gw5] [ 85%] PASSED tests/test_cleanup.py::test_cleanup_on_interrupt_during_copy_task 
+[gw4] [100%] PASSED tests/test_cleanup.py::test_cleanup_on_interrupt_during_update_task 
+
+═══════════════════════════════ inline-snapshot ════════════════════════════════
+INFO: inline-snapshot was disabled because you used xdist. This means that tests
+with snapshots will continue to run, but snapshot(x) will only return x and 
+inline-snapshot will not be able to fix snapshots or generate reports.
+
+
+
+=================================== FAILURES ===================================
+[gw6] linux -- Python 3.13.13 /opt/conda/envs/testbed/bin/python3.13
+E   AssertionError: assert [PosixPath('/...ne.c32t5cjl')] == []
+      
+      Left contains one more item: PosixPath('/tmp/pytest-of-root/pytest-0/popen-gw6/tmp0/copier._vcs.clone.c32t5cjl')
+      
+      Full diff:
+      - []
+      + [
+      +     PosixPath('/tmp/pytest-of-root/pytest-0/popen-gw6/tmp0/copier._vcs.clone.c32t5cjl'),
+      + ]
+/testbed/tests/test_cleanup.py:193: AssertionError: assert [PosixPath('/...ne.c32t5cjl')] == []
+==================================== PASSES ====================================
+__________________ test_cleanup_on_interrupt_during_copy_task __________________
+[gw5] linux -- Python 3.13.13 /opt/conda/envs/testbed/bin/python3.13
+----------------------------- Captured stdout call -----------------------------
+
+----------------------------- Captured stderr call -----------------------------
+
+Copying from template version 1
+ > Running task 1 of 1: /opt/conda/envs/testbed/bin/python3.13 -c 'import os, signal; os.kill(1128, signal.SIGINT)'
+_________________ test_cleanup_on_interrupt_during_update_task _________________
+[gw4] linux -- Python 3.13.13 /opt/conda/envs/testbed/bin/python3.13
+----------------------------- Captured stdout call -----------------------------
+
+
+----------------------------- Captured stderr call -----------------------------
+
+Copying from template version 1
+[32m[1m    create[39m[0m  .copier-answers.yml
+Updating to template version 2
+=========================== short test summary info ============================
+PASSED tests/test_cleanup.py::test_no_cleanup_when_template_in_parent_folder
+PASSED tests/test_cleanup.py::test_cleanup
+PASSED tests/test_cleanup.py::test_no_cleanup_when_folder_existed
+PASSED tests/test_cleanup.py::test_do_not_cleanup
+PASSED tests/test_cleanup.py::test_cleanup_on_interrupt_during_copy_task
+PASSED tests/test_cleanup.py::test_cleanup_on_interrupt_during_update_task
+FAILED tests/test_cleanup.py::test_cleanup_on_interrupt_during_git_clone - As...
+========================= 1 failed, 6 passed in 22.37s =========================
+Updated 1 path from 381a569
+SWE-rebench results:
+FAILED

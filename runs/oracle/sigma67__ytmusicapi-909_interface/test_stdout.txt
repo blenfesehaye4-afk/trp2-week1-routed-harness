@@ -1,0 +1,334 @@
+Updated 1 path from fe9b61d
+============================= test session starts ==============================
+collecting ... collected 39 items
+
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist[2024_03_get_playlist.json-PLaZPMsuQNCsWn0iVMtGbaUXO6z-EdZaZm] PASSED [  2%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist[2024_03_get_playlist_public.json-RDCLAK5uy_lWy02cQBnTVTlwuRauaGKeUDH3L6PXNxI] PASSED [  5%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist[2025_10_get_playlist_collaborative.json-PLxyTaDz8f5PBc-8kE36gvB-eflhODG2dw] PASSED [  7%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist[2025_12_get_playlist_audio.json-OLAK5uy_n0x1TMX8DL2eli2g_LysCSg-6Nq5YQa1g] PASSED [ 10%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist[2025_01_get_playlist_chart.json-OLAK5uy_mzYnlaHgFOvLaxqIPnnouEr-idiUn4NIM] PASSED [ 12%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_foreign[RDCLAK5uy_nfjzC9YC1NVPPZHvdoAtKVBOILMDOuxOs-200-10] ERROR [ 15%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_foreign[PLj4BSJLnVpNyIjbCWXWNAmybc97FXLlTk-200-0] ERROR [ 17%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_foreign[PL6bPxvf5dW5clc3y9wAoslzqUrmkZ5c-u-1000-10] ERROR [ 20%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_foreign[PLf6FAPI9j8OOAwvsj_FdO5tyd0GcPLnkm-200-0] ERROR [ 23%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_large_audio_playlist ERROR [ 25%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_audiobook[OLAK5uy_nT1mL8aZvxqfIRFN9L8FgIzfvk6HUkd0I] RETRY [ 28%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_audiobook[OLAK5uy_nT1mL8aZvxqfIRFN9L8FgIzfvk6HUkd0I] FAILED [ 28%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_audiobook[OLAK5uy_ksLYkcnrOSKYl62uxB3ga2zfBZfCuvnJ4] RETRY [ 30%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_audiobook[OLAK5uy_ksLYkcnrOSKYl62uxB3ga2zfBZfCuvnJ4] FAILED [ 30%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_empty ERROR [ 33%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_no_track_count ERROR [ 35%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_author RETRY [ 38%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_author FAILED [ 38%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[zh_TW] PASSED [ 41%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[fr] PASSED [ 43%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[es] PASSED [ 46%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[tr] PASSED [ 48%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[ko] PASSED [ 51%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[ur] PASSED [ 53%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[hi] PASSED [ 56%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[ja] PASSED [ 58%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[ar] PASSED [ 61%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[ru] PASSED [ 64%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[cs] PASSED [ 66%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[de] PASSED [ 69%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[en] PASSED [ 71%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[pt] PASSED [ 74%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[zh_CN] PASSED [ 76%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[nl] PASSED [ 79%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[it] PASSED [ 82%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_owned ERROR [ 84%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_with_votes[PLa90Y86mjW3fKMrV_EPZ2-WZH8a50ss-b-True] ERROR [ 87%]
+tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_with_votes[PLa90Y86mjW3d57WTbI8aBp6Cgx9MHOuHD-False] ERROR [ 89%]
+tests/mixins/test_playlists.py::TestPlaylists::test_edit_playlist ERROR  [ 92%]
+tests/mixins/test_playlists.py::TestPlaylists::test_edit_playlist_collaboration ERROR [ 94%]
+tests/mixins/test_playlists.py::TestPlaylists::test_create_playlist_invalid_title ERROR [ 97%]
+tests/mixins/test_playlists.py::TestPlaylists::test_end2end ERROR        [100%]
+
+==================================== ERRORS ====================================
+_ ERROR at setup of TestPlaylists.test_get_playlist_foreign[RDCLAK5uy_nfjzC9YC1NVPPZHvdoAtKVBOILMDOuxOs-200-10] _
+E   KeyError: 'auth'
+_ ERROR at setup of TestPlaylists.test_get_playlist_foreign[PLj4BSJLnVpNyIjbCWXWNAmybc97FXLlTk-200-0] _
+E   KeyError: 'auth'
+_ ERROR at setup of TestPlaylists.test_get_playlist_foreign[PL6bPxvf5dW5clc3y9wAoslzqUrmkZ5c-u-1000-10] _
+E   KeyError: 'auth'
+_ ERROR at setup of TestPlaylists.test_get_playlist_foreign[PLf6FAPI9j8OOAwvsj_FdO5tyd0GcPLnkm-200-0] _
+E   KeyError: 'auth'
+________ ERROR at setup of TestPlaylists.test_get_large_audio_playlist _________
+E   KeyError: 'auth'
+___________ ERROR at setup of TestPlaylists.test_get_playlist_empty ____________
+E   KeyError: 'auth'
+_______ ERROR at setup of TestPlaylists.test_get_playlist_no_track_count _______
+E   KeyError: 'auth'
+___________ ERROR at setup of TestPlaylists.test_get_playlist_owned ____________
+E   KeyError: 'auth'
+_ ERROR at setup of TestPlaylists.test_get_playlist_with_votes[PLa90Y86mjW3fKMrV_EPZ2-WZH8a50ss-b-True] _
+E   KeyError: 'auth'
+_ ERROR at setup of TestPlaylists.test_get_playlist_with_votes[PLa90Y86mjW3d57WTbI8aBp6Cgx9MHOuHD-False] _
+E   KeyError: 'auth'
+______________ ERROR at setup of TestPlaylists.test_edit_playlist ______________
+E   KeyError: 'auth'
+_______ ERROR at setup of TestPlaylists.test_edit_playlist_collaboration _______
+E   KeyError: 'auth'
+______ ERROR at setup of TestPlaylists.test_create_playlist_invalid_title ______
+E   KeyError: 'auth'
+_________________ ERROR at setup of TestPlaylists.test_end2end _________________
+E   KeyError: 'auth'
+=================================== FAILURES ===================================
+E   TypeError: 'NoneType' object is not subscriptable
+/testbed/tests/mixins/test_playlists.py:92: TypeError: 'NoneType' object is not subscriptable
+E   KeyError: 'contents'
+
+During handling of the above exception, another exception occurred:
+E   KeyError: "Unable to find 'contents' using path ['contents', 'twoColumnBrowseResultsRenderer', 'secondaryContents', 'sectionListRenderer'] on {'responseContext': {'visitorData': 'CgtsWmJ3R2NyclA2byimgPHYBjIKCgJFVBIEGgAgLA%3D%3D', 'serviceTrackingParams': [{'service': 'GFEEDBACK', 'params': [{'key': 'browse_id', 'value': 'VLOLAK5uy_ksLYkcnrOSKYl62uxB3ga2zfBZfCuvnJ4'}, {'key': 'browse_id_prefix', 'value': ''}, {'key': 'has_unlimited_entitlement', 'value': 'False'}, {'key': 'logged_in', 'value': '0'}]}, {'service': 'CSI', 'params': [{'key': 'c', 'value': 'WEB_REMIX'}, {'key': 'cver', 'value': '1.20261211.01.00'}, {'key': 'yt_li', 'value': '0'}, {'key': 'GetBrowsePlaylistDetailPage_rid', 'value': '0xdbd714062dcdec62'}]}, {'service': 'ECATCHER', 'params': [{'key': 'client.version', 'value': '1.20000101'}, {'key': 'client.name', 'value': 'WEB_REMIX'}]}], 'responseId': 'IhMI-tz7jv3LmAMVe4l8Bh0EhRUD'}, 'trackingParams': 'CAAQhGciEwj63PuO_cuYAxV7iXwGHQSFFQPKAQQBLWR5', 'microformat': {'microformatDataRenderer': {'noindex': True}}}, exception: 'contents'"
+/testbed/ytmusicapi/navigation.py:142: KeyError: "Unable to find 'contents' using path ['contents', 'twoColumnBrowseResultsRenderer', 'secondaryContents', 'sectionListRenderer'] on {'responseContext': {'visitorData': 'CgtsWmJ3R2NyclA2byimgPHYBjIKCgJFVBIEGgAgLA%3D%3D', 'serviceTrackingParams': [{'service': 'GFEEDBACK', 'params': [{'key': 'browse_id', 'value': 'VLOLAK5uy_ksLYkcnrOSKYl62uxB3ga2zfBZfCuvnJ4'}, {'key': 'browse_id_prefix', 'value': ''}, {'key': 'has_unlimited_entitlement', 'value': 'False'}, {'key': 'logged_in', 'value': '0'}]}, {'service': 'CSI', 'params': [{'key': 'c', 'value': 'WEB_REMIX'}, {'key': 'cver', 'value': '1.20261211.01.00'}, {'key': 'yt_li', 'value': '0'}, {'key': 'GetBrowsePlaylistDetailPage_rid', 'value': '0xdbd714062dcdec62'}]}, {'service': 'ECATCHER', 'params': [{'key': 'client.version', 'value': '1.20000101'}, {'key': 'client.name', 'value': 'WEB_REMIX'}]}], 'responseId': 'IhMI-tz7jv3LmAMVe4l8Bh0EhRUD'}, 'trackingParams': 'CAAQhGciEwj63PuO_cuYAxV7iXwGHQSFFQPKAQQBLWR5', 'microformat': {'microformatDataRenderer': {'noindex': True}}}, exception: 'contents'"
+E   KeyError: 'contents'
+
+During handling of the above exception, another exception occurred:
+E   KeyError: "Unable to find 'contents' using path ['contents', 'twoColumnBrowseResultsRenderer', 'tabs', 0, 'tabRenderer', 'content', 'sectionListRenderer', 'contents', 0] on {'responseContext': {'visitorData': 'CgtmYXU4Ykh5cFlSSSi5gPHYBjIKCgJFVBIEGgAgZw%3D%3D', 'serviceTrackingParams': [{'service': 'GFEEDBACK', 'params': [{'key': 'browse_id', 'value': 'VLRDCLAK5uy_l2pHac-aawJYLcesgTf67gaKU-B9ekk1o'}, {'key': 'browse_id_prefix', 'value': ''}, {'key': 'has_unlimited_entitlement', 'value': 'False'}, {'key': 'logged_in', 'value': '0'}]}, {'service': 'CSI', 'params': [{'key': 'c', 'value': 'WEB_REMIX'}, {'key': 'cver', 'value': '1.20261211.01.00'}, {'key': 'yt_li', 'value': '0'}, {'key': 'GetBrowsePlaylistDetailPage_rid', 'value': '0x51fa37739247040d'}]}, {'service': 'ECATCHER', 'params': [{'key': 'client.version', 'value': '1.20000101'}, {'key': 'client.name', 'value': 'WEB_REMIX'}]}], 'responseId': 'IhMIz-SDmP3LmAMVRuVJBx37iAD3'}, 'trackingParams': 'CAAQhGciEwjP5IOY_cuYAxVG5UkHHfuIAPfKAQQaiMVC', 'microformat': {'microformatDataRenderer': {'noindex': True}}}, exception: 'contents'"
+/testbed/ytmusicapi/navigation.py:142: KeyError: "Unable to find 'contents' using path ['contents', 'twoColumnBrowseResultsRenderer', 'tabs', 0, 'tabRenderer', 'content', 'sectionListRenderer', 'contents', 0] on {'responseContext': {'visitorData': 'CgtmYXU4Ykh5cFlSSSi5gPHYBjIKCgJFVBIEGgAgZw%3D%3D', 'serviceTrackingParams': [{'service': 'GFEEDBACK', 'params': [{'key': 'browse_id', 'value': 'VLRDCLAK5uy_l2pHac-aawJYLcesgTf67gaKU-B9ekk1o'}, {'key': 'browse_id_prefix', 'value': ''}, {'key': 'has_unlimited_entitlement', 'value': 'False'}, {'key': 'logged_in', 'value': '0'}]}, {'service': 'CSI', 'params': [{'key': 'c', 'value': 'WEB_REMIX'}, {'key': 'cver', 'value': '1.20261211.01.00'}, {'key': 'yt_li', 'value': '0'}, {'key': 'GetBrowsePlaylistDetailPage_rid', 'value': '0x51fa37739247040d'}]}, {'service': 'ECATCHER', 'params': [{'key': 'client.version', 'value': '1.20000101'}, {'key': 'client.name', 'value': 'WEB_REMIX'}]}], 'responseId': 'IhMIz-SDmP3LmAMVRuVJBx37iAD3'}, 'trackingParams': 'CAAQhGciEwjP5IOY_cuYAxVG5UkHHfuIAPfKAQQaiMVC', 'microformat': {'microformatDataRenderer': {'noindex': True}}}, exception: 'contents'"
+==================================== PASSES ====================================
+-------------------- generated xml file: /testbed/junit.xml --------------------
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.13.13-final-0 _______________
+
+Name                                    Stmts   Miss   Cover
+------------------------------------------------------------
+ytmusicapi/__init__.py                     13      2  84.62%
+ytmusicapi/auth/__init__.py                 0      0 100.00%
+ytmusicapi/auth/auth_parse.py              37     26  29.73%
+ytmusicapi/auth/browser.py                 46     39  15.22%
+ytmusicapi/auth/oauth/__init__.py           3      0 100.00%
+ytmusicapi/auth/oauth/credentials.py       52     24  53.85%
+ytmusicapi/auth/oauth/exceptions.py         2      0 100.00%
+ytmusicapi/auth/oauth/models.py            17      0 100.00%
+ytmusicapi/auth/oauth/token.py             83     37  55.42%
+ytmusicapi/auth/types.py                    6      0 100.00%
+ytmusicapi/constants.py                    11      0 100.00%
+ytmusicapi/continuations.py                87     48  44.83%
+ytmusicapi/enums.py                         3      0 100.00%
+ytmusicapi/exceptions.py                    3      0 100.00%
+ytmusicapi/helpers.py                      46     13  71.74%
+ytmusicapi/mixins/__init__.py               0      0 100.00%
+ytmusicapi/mixins/_protocol.py             19      0 100.00%
+ytmusicapi/mixins/_utils.py                31     20  35.48%
+ytmusicapi/mixins/browsing.py             221    184  16.74%
+ytmusicapi/mixins/charts.py                20     15  25.00%
+ytmusicapi/mixins/explore.py               52     45  13.46%
+ytmusicapi/mixins/library.py              164    135  17.68%
+ytmusicapi/mixins/playlists.py            164    103  37.20%
+ytmusicapi/mixins/podcasts.py              63     49  22.22%
+ytmusicapi/mixins/search.py                80     71  11.25%
+ytmusicapi/mixins/uploads.py              108     86  20.37%
+ytmusicapi/mixins/watch.py                 44     36  18.18%
+ytmusicapi/models/__init__.py               2      0 100.00%
+ytmusicapi/models/content/__init__.py       0      0 100.00%
+ytmusicapi/models/content/enums.py         27      1  96.30%
+ytmusicapi/models/lyrics.py                25      6  76.00%
+ytmusicapi/navigation.py                  117     13  88.89%
+ytmusicapi/parsers/__init__.py              0      0 100.00%
+ytmusicapi/parsers/_utils.py               69     30  56.52%
+ytmusicapi/parsers/albums.py               48     40  16.67%
+ytmusicapi/parsers/artists.py               7      0 100.00%
+ytmusicapi/parsers/browsing.py             99     82  17.17%
+ytmusicapi/parsers/constants.py             1      0 100.00%
+ytmusicapi/parsers/explore.py              33     21  36.36%
+ytmusicapi/parsers/i18n.py                 29     13  55.17%
+ytmusicapi/parsers/library.py              91     76  16.48%
+ytmusicapi/parsers/playlists.py           153     22  85.62%
+ytmusicapi/parsers/podcasts.py             75     46  38.67%
+ytmusicapi/parsers/search.py              194    179   7.73%
+ytmusicapi/parsers/songs.py                82     21  74.39%
+ytmusicapi/parsers/uploads.py              20     16  20.00%
+ytmusicapi/parsers/watch.py                39     33  15.38%
+ytmusicapi/setup.py                        36     25  30.56%
+ytmusicapi/type_alias.py                    8      0 100.00%
+ytmusicapi/ytmusic.py                     121     35  71.07%
+------------------------------------------------------------
+TOTAL                                    2651   1592  39.95%
+
+======================= the following tests were retried =======================
+	test_get_playlist_audiobook[OLAK5uy_nT1mL8aZvxqfIRFN9L8FgIzfvk6HUkd0I] failed on attempt 1! Retrying!
+	Traceback (most recent call last):
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/_pytest/runner.py", line 353, in from_call
+	    result: TResult | None = func()
+	                             ~~~~^^
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/_pytest/runner.py", line 245, in <lambda>
+	    lambda: runtest_hook(item=item, **kwds),
+	            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+	TypeError: 'NoneType' object is not subscriptable
+
+	test_get_playlist_audiobook[OLAK5uy_nT1mL8aZvxqfIRFN9L8FgIzfvk6HUkd0I] failed on attempt 2! Retrying!
+	Traceback (most recent call last):
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/_pytest/runner.py", line 353, in from_call
+	    result: TResult | None = func()
+	                             ~~~~^^
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/pytest_retry/retry_plugin.py", line 238, in <lambda>
+	    call = pytest.CallInfo.from_call(lambda: hook.pytest_runtest_call(item=item), when="call")
+	                                             ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+	TypeError: 'NoneType' object is not subscriptable
+
+	test_get_playlist_audiobook[OLAK5uy_nT1mL8aZvxqfIRFN9L8FgIzfvk6HUkd0I] failed after 3 attempts!
+	Traceback (most recent call last):
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/_pytest/runner.py", line 353, in from_call
+	    result: TResult | None = func()
+	                             ~~~~^^
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/pytest_retry/retry_plugin.py", line 238, in <lambda>
+	    call = pytest.CallInfo.from_call(lambda: hook.pytest_runtest_call(item=item), when="call")
+	                                             ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+	TypeError: 'NoneType' object is not subscriptable
+
+	test_get_playlist_audiobook[OLAK5uy_ksLYkcnrOSKYl62uxB3ga2zfBZfCuvnJ4] failed on attempt 1! Retrying!
+	Traceback (most recent call last):
+	  File "/testbed/ytmusicapi/navigation.py", line 138, in nav
+	    root = root[k]
+	           ~~~~^^^
+	KeyError: 'contents'
+	
+	During handling of the above exception, another exception occurred:
+	
+	Traceback (most recent call last):
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/_pytest/runner.py", line 353, in from_call
+	    result: TResult | None = func()
+	                             ~~~~^^
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/_pytest/runner.py", line 245, in <lambda>
+	    lambda: runtest_hook(item=item, **kwds),
+	            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+	KeyError: "Unable to find 'contents' using path ['contents', 'twoColumnBrowseResultsRenderer', 'secondaryContents', 'sectionListRenderer'] on {'responseContext': {'visitorData': 'CgtwRzUwcUk1c2pHTSiZgPHYBjIKCgJFVBIEGgAgFA%3D%3D', 'serviceTrackingParams': [{'service': 'GFEEDBACK', 'params': [{'key': 'browse_id', 'value': 'VLOLAK5uy_ksLYkcnrOSKYl62uxB3ga2zfBZfCuvnJ4'}, {'key': 'browse_id_prefix', 'value': ''}, {'key': 'has_unlimited_entitlement', 'value': 'False'}, {'key': 'logged_in', 'value': '0'}]}, {'service': 'CSI', 'params': [{'key': 'c', 'value': 'WEB_REMIX'}, {'key': 'cver', 'value': '1.20261211.01.00'}, {'key': 'yt_li', 'value': '0'}, {'key': 'GetBrowsePlaylistDetailPage_rid', 'value': '0xe5530e65316b3ece'}]}, {'service': 'ECATCHER', 'params': [{'key': 'client.version', 'value': '1.20000101'}, {'key': 'client.name', 'value': 'WEB_REMIX'}]}], 'responseId': 'IhMIn7PBiP3LmAMVYoL0Bx2aGC-X'}, 'trackingParams': 'CAAQhGciEwifs8GI_cuYAxVigvQHHZoYL5fKAQTdWKek', 'microformat': {'microformatDataRenderer': {'noindex': True}}}, exception: 'contents'"
+
+	test_get_playlist_audiobook[OLAK5uy_ksLYkcnrOSKYl62uxB3ga2zfBZfCuvnJ4] failed on attempt 2! Retrying!
+	Traceback (most recent call last):
+	  File "/testbed/ytmusicapi/navigation.py", line 138, in nav
+	    root = root[k]
+	           ~~~~^^^
+	KeyError: 'contents'
+	
+	During handling of the above exception, another exception occurred:
+	
+	Traceback (most recent call last):
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/_pytest/runner.py", line 353, in from_call
+	    result: TResult | None = func()
+	                             ~~~~^^
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/pytest_retry/retry_plugin.py", line 238, in <lambda>
+	    call = pytest.CallInfo.from_call(lambda: hook.pytest_runtest_call(item=item), when="call")
+	                                             ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+	KeyError: "Unable to find 'contents' using path ['contents', 'twoColumnBrowseResultsRenderer', 'secondaryContents', 'sectionListRenderer'] on {'responseContext': {'visitorData': 'Cgt0Szkwb0VaU28yOCiggPHYBjIKCgJFVBIEGgAgZA%3D%3D', 'serviceTrackingParams': [{'service': 'GFEEDBACK', 'params': [{'key': 'browse_id', 'value': 'VLOLAK5uy_ksLYkcnrOSKYl62uxB3ga2zfBZfCuvnJ4'}, {'key': 'browse_id_prefix', 'value': ''}, {'key': 'has_unlimited_entitlement', 'value': 'False'}, {'key': 'logged_in', 'value': '0'}]}, {'service': 'CSI', 'params': [{'key': 'c', 'value': 'WEB_REMIX'}, {'key': 'cver', 'value': '1.20261211.01.00'}, {'key': 'yt_li', 'value': '0'}, {'key': 'GetBrowsePlaylistDetailPage_rid', 'value': '0x6d42f4d7efc955a1'}]}, {'service': 'ECATCHER', 'params': [{'key': 'client.version', 'value': '1.20000101'}, {'key': 'client.name', 'value': 'WEB_REMIX'}]}], 'responseId': 'IhMIy6aZjP3LmAMV__FPCB3Adx8z'}, 'trackingParams': 'CAAQhGciEwjLppmM_cuYAxX_8U8IHcB3HzPKAQQr8CBY', 'microformat': {'microformatDataRenderer': {'noindex': True}}}, exception: 'contents'"
+
+	test_get_playlist_audiobook[OLAK5uy_ksLYkcnrOSKYl62uxB3ga2zfBZfCuvnJ4] failed after 3 attempts!
+	Traceback (most recent call last):
+	  File "/testbed/ytmusicapi/navigation.py", line 138, in nav
+	    root = root[k]
+	           ~~~~^^^
+	KeyError: 'contents'
+	
+	During handling of the above exception, another exception occurred:
+	
+	Traceback (most recent call last):
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/_pytest/runner.py", line 353, in from_call
+	    result: TResult | None = func()
+	                             ~~~~^^
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/pytest_retry/retry_plugin.py", line 238, in <lambda>
+	    call = pytest.CallInfo.from_call(lambda: hook.pytest_runtest_call(item=item), when="call")
+	                                             ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+	KeyError: "Unable to find 'contents' using path ['contents', 'twoColumnBrowseResultsRenderer', 'secondaryContents', 'sectionListRenderer'] on {'responseContext': {'visitorData': 'CgtsWmJ3R2NyclA2byimgPHYBjIKCgJFVBIEGgAgLA%3D%3D', 'serviceTrackingParams': [{'service': 'GFEEDBACK', 'params': [{'key': 'browse_id', 'value': 'VLOLAK5uy_ksLYkcnrOSKYl62uxB3ga2zfBZfCuvnJ4'}, {'key': 'browse_id_prefix', 'value': ''}, {'key': 'has_unlimited_entitlement', 'value': 'False'}, {'key': 'logged_in', 'value': '0'}]}, {'service': 'CSI', 'params': [{'key': 'c', 'value': 'WEB_REMIX'}, {'key': 'cver', 'value': '1.20261211.01.00'}, {'key': 'yt_li', 'value': '0'}, {'key': 'GetBrowsePlaylistDetailPage_rid', 'value': '0xdbd714062dcdec62'}]}, {'service': 'ECATCHER', 'params': [{'key': 'client.version', 'value': '1.20000101'}, {'key': 'client.name', 'value': 'WEB_REMIX'}]}], 'responseId': 'IhMI-tz7jv3LmAMVe4l8Bh0EhRUD'}, 'trackingParams': 'CAAQhGciEwj63PuO_cuYAxV7iXwGHQSFFQPKAQQBLWR5', 'microformat': {'microformatDataRenderer': {'noindex': True}}}, exception: 'contents'"
+
+	test_get_playlist_author failed on attempt 1! Retrying!
+	Traceback (most recent call last):
+	  File "/testbed/ytmusicapi/navigation.py", line 138, in nav
+	    root = root[k]
+	           ~~~~^^^
+	KeyError: 'contents'
+	
+	During handling of the above exception, another exception occurred:
+	
+	Traceback (most recent call last):
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/_pytest/runner.py", line 353, in from_call
+	    result: TResult | None = func()
+	                             ~~~~^^
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/_pytest/runner.py", line 245, in <lambda>
+	    lambda: runtest_hook(item=item, **kwds),
+	            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+	KeyError: "Unable to find 'contents' using path ['contents', 'twoColumnBrowseResultsRenderer', 'tabs', 0, 'tabRenderer', 'content', 'sectionListRenderer', 'contents', 0] on {'responseContext': {'visitorData': 'CgtXQ2lJSC1RUEhXWSipgPHYBjIKCgJFVBIEGgAgbg%3D%3D', 'serviceTrackingParams': [{'service': 'GFEEDBACK', 'params': [{'key': 'browse_id', 'value': 'VLRDCLAK5uy_l2pHac-aawJYLcesgTf67gaKU-B9ekk1o'}, {'key': 'browse_id_prefix', 'value': ''}, {'key': 'has_unlimited_entitlement', 'value': 'False'}, {'key': 'logged_in', 'value': '0'}]}, {'service': 'CSI', 'params': [{'key': 'c', 'value': 'WEB_REMIX'}, {'key': 'cver', 'value': '1.20261211.01.00'}, {'key': 'yt_li', 'value': '0'}, {'key': 'GetBrowsePlaylistDetailPage_rid', 'value': '0x68c6d70871c2f347'}]}, {'service': 'ECATCHER', 'params': [{'key': 'client.version', 'value': '1.20000101'}, {'key': 'client.name', 'value': 'WEB_REMIX'}]}], 'responseId': 'IhMImuOBkP3LmAMVWoT0Bx0U-ipB'}, 'trackingParams': 'CAAQhGciEwia44GQ_cuYAxVahPQHHRT6KkHKAQSy5Rve', 'microformat': {'microformatDataRenderer': {'noindex': True}}}, exception: 'contents'"
+
+	test_get_playlist_author failed on attempt 2! Retrying!
+	Traceback (most recent call last):
+	  File "/testbed/ytmusicapi/navigation.py", line 138, in nav
+	    root = root[k]
+	           ~~~~^^^
+	KeyError: 'contents'
+	
+	During handling of the above exception, another exception occurred:
+	
+	Traceback (most recent call last):
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/_pytest/runner.py", line 353, in from_call
+	    result: TResult | None = func()
+	                             ~~~~^^
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/pytest_retry/retry_plugin.py", line 238, in <lambda>
+	    call = pytest.CallInfo.from_call(lambda: hook.pytest_runtest_call(item=item), when="call")
+	                                             ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+	KeyError: "Unable to find 'contents' using path ['contents', 'twoColumnBrowseResultsRenderer', 'tabs', 0, 'tabRenderer', 'content', 'sectionListRenderer', 'contents', 0] on {'responseContext': {'visitorData': 'CgtvVzdfMmdrWGNUSSixgPHYBjIKCgJFVBIEGgAgOA%3D%3D', 'serviceTrackingParams': [{'service': 'GFEEDBACK', 'params': [{'key': 'browse_id', 'value': 'VLRDCLAK5uy_l2pHac-aawJYLcesgTf67gaKU-B9ekk1o'}, {'key': 'browse_id_prefix', 'value': ''}, {'key': 'has_unlimited_entitlement', 'value': 'False'}, {'key': 'logged_in', 'value': '0'}]}, {'service': 'CSI', 'params': [{'key': 'c', 'value': 'WEB_REMIX'}, {'key': 'cver', 'value': '1.20261211.01.00'}, {'key': 'yt_li', 'value': '0'}, {'key': 'GetBrowsePlaylistDetailPage_rid', 'value': '0x66f37997ee133f26'}]}, {'service': 'ECATCHER', 'params': [{'key': 'client.version', 'value': '1.20000101'}, {'key': 'client.name', 'value': 'WEB_REMIX'}]}], 'responseId': 'IhMIjpbyk_3LmAMVfjzxBR1ByxZY'}, 'trackingParams': 'CAAQhGciEwiOlvKT_cuYAxV-PPEFHUHLFljKAQQG_Qo4', 'microformat': {'microformatDataRenderer': {'noindex': True}}}, exception: 'contents'"
+
+	test_get_playlist_author failed after 3 attempts!
+	Traceback (most recent call last):
+	  File "/testbed/ytmusicapi/navigation.py", line 138, in nav
+	    root = root[k]
+	           ~~~~^^^
+	KeyError: 'contents'
+	
+	During handling of the above exception, another exception occurred:
+	
+	Traceback (most recent call last):
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/_pytest/runner.py", line 353, in from_call
+	    result: TResult | None = func()
+	                             ~~~~^^
+	  File "/opt/conda/envs/testbed/lib/python3.13/site-packages/pytest_retry/retry_plugin.py", line 238, in <lambda>
+	    call = pytest.CallInfo.from_call(lambda: hook.pytest_runtest_call(item=item), when="call")
+	                                             ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+	KeyError: "Unable to find 'contents' using path ['contents', 'twoColumnBrowseResultsRenderer', 'tabs', 0, 'tabRenderer', 'content', 'sectionListRenderer', 'contents', 0] on {'responseContext': {'visitorData': 'CgtmYXU4Ykh5cFlSSSi5gPHYBjIKCgJFVBIEGgAgZw%3D%3D', 'serviceTrackingParams': [{'service': 'GFEEDBACK', 'params': [{'key': 'browse_id', 'value': 'VLRDCLAK5uy_l2pHac-aawJYLcesgTf67gaKU-B9ekk1o'}, {'key': 'browse_id_prefix', 'value': ''}, {'key': 'has_unlimited_entitlement', 'value': 'False'}, {'key': 'logged_in', 'value': '0'}]}, {'service': 'CSI', 'params': [{'key': 'c', 'value': 'WEB_REMIX'}, {'key': 'cver', 'value': '1.20261211.01.00'}, {'key': 'yt_li', 'value': '0'}, {'key': 'GetBrowsePlaylistDetailPage_rid', 'value': '0x51fa37739247040d'}]}, {'service': 'ECATCHER', 'params': [{'key': 'client.version', 'value': '1.20000101'}, {'key': 'client.name', 'value': 'WEB_REMIX'}]}], 'responseId': 'IhMIz-SDmP3LmAMVRuVJBx37iAD3'}, 'trackingParams': 'CAAQhGciEwjP5IOY_cuYAxVG5UkHHfuIAPfKAQQaiMVC', 'microformat': {'microformatDataRenderer': {'noindex': True}}}, exception: 'contents'"
+
+=========================== end of test retry report ===========================
+
+=========================== short test summary info ============================
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist[2024_03_get_playlist.json-PLaZPMsuQNCsWn0iVMtGbaUXO6z-EdZaZm]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist[2024_03_get_playlist_public.json-RDCLAK5uy_lWy02cQBnTVTlwuRauaGKeUDH3L6PXNxI]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist[2025_10_get_playlist_collaborative.json-PLxyTaDz8f5PBc-8kE36gvB-eflhODG2dw]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist[2025_12_get_playlist_audio.json-OLAK5uy_n0x1TMX8DL2eli2g_LysCSg-6Nq5YQa1g]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist[2025_01_get_playlist_chart.json-OLAK5uy_mzYnlaHgFOvLaxqIPnnouEr-idiUn4NIM]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[zh_TW]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[fr]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[es]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[tr]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[ko]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[ur]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[hi]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[ja]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[ar]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[ru]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[cs]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[de]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[en]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[pt]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[zh_CN]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[nl]
+PASSED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_languages[it]
+ERROR tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_foreign[RDCLAK5uy_nfjzC9YC1NVPPZHvdoAtKVBOILMDOuxOs-200-10] - KeyError: 'auth'
+ERROR tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_foreign[PLj4BSJLnVpNyIjbCWXWNAmybc97FXLlTk-200-0] - KeyError: 'auth'
+ERROR tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_foreign[PL6bPxvf5dW5clc3y9wAoslzqUrmkZ5c-u-1000-10] - KeyError: 'auth'
+ERROR tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_foreign[PLf6FAPI9j8OOAwvsj_FdO5tyd0GcPLnkm-200-0] - KeyError: 'auth'
+ERROR tests/mixins/test_playlists.py::TestPlaylists::test_get_large_audio_playlist - KeyError: 'auth'
+ERROR tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_empty - KeyError: 'auth'
+ERROR tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_no_track_count - KeyError: 'auth'
+ERROR tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_owned - KeyError: 'auth'
+ERROR tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_with_votes[PLa90Y86mjW3fKMrV_EPZ2-WZH8a50ss-b-True] - KeyError: 'auth'
+ERROR tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_with_votes[PLa90Y86mjW3d57WTbI8aBp6Cgx9MHOuHD-False] - KeyError: 'auth'
+ERROR tests/mixins/test_playlists.py::TestPlaylists::test_edit_playlist - KeyError: 'auth'
+ERROR tests/mixins/test_playlists.py::TestPlaylists::test_edit_playlist_collaboration - KeyError: 'auth'
+ERROR tests/mixins/test_playlists.py::TestPlaylists::test_create_playlist_invalid_title - KeyError: 'auth'
+ERROR tests/mixins/test_playlists.py::TestPlaylists::test_end2end - KeyError: 'auth'
+FAILED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_audiobook[OLAK5uy_nT1mL8aZvxqfIRFN9L8FgIzfvk6HUkd0I] - TypeError: 'NoneType' object is not subscriptable
+FAILED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_audiobook[OLAK5uy_ksLYkcnrOSKYl62uxB3ga2zfBZfCuvnJ4] - KeyError: "Unable to find 'contents' using path ['contents', 'twoColumnBrowseResultsRenderer', 'secondaryContents', 'sectionListRenderer'] on {'responseContext': {'visitorData': 'CgtsWmJ3R2NyclA2byimgPHYBjIKCgJFVBIEGgAgLA%3D%3D', 'serviceTrackingParams': [{'service': 'GFEEDBACK', 'params': [{'key': 'browse_id', 'value': 'VLOLAK5uy_ksLYkcnrOSKYl62uxB3ga2zfBZfCuvnJ4'}, {'key': 'browse_id_prefix', 'value': ''}, {'key': 'has_unlimited_entitlement', 'value': 'False'}, {'key': 'logged_in', 'value': '0'}]}, {'service': 'CSI', 'params': [{'key': 'c', 'value': 'WEB_REMIX'}, {'key': 'cver', 'value': '1.20261211.01.00'}, {'key': 'yt_li', 'value': '0'}, {'key': 'GetBrowsePlaylistDetailPage_rid', 'value': '0xdbd714062dcdec62'}]}, {'service': 'ECATCHER', 'params': [{'key': 'client.version', 'value': '1.20000101'}, {'key': 'client.name', 'value': 'WEB_REMIX'}]}], 'responseId': 'IhMI-tz7jv3LmAMVe4l8Bh0EhRUD'}, 'trackingParams': 'CAAQhGciEwj63PuO_cuYAxV7iXwGHQSFFQPKAQQBLWR5', 'microformat': {'microformatDataRenderer': {'noindex': True}}}, exception: 'contents'"
+FAILED tests/mixins/test_playlists.py::TestPlaylists::test_get_playlist_author - KeyError: "Unable to find 'contents' using path ['contents', 'twoColumnBrowseResultsRenderer', 'tabs', 0, 'tabRenderer', 'content', 'sectionListRenderer', 'contents', 0] on {'responseContext': {'visitorData': 'CgtmYXU4Ykh5cFlSSSi5gPHYBjIKCgJFVBIEGgAgZw%3D%3D', 'serviceTrackingParams': [{'service': 'GFEEDBACK', 'params': [{'key': 'browse_id', 'value': 'VLRDCLAK5uy_l2pHac-aawJYLcesgTf67gaKU-B9ekk1o'}, {'key': 'browse_id_prefix', 'value': ''}, {'key': 'has_unlimited_entitlement', 'value': 'False'}, {'key': 'logged_in', 'value': '0'}]}, {'service': 'CSI', 'params': [{'key': 'c', 'value': 'WEB_REMIX'}, {'key': 'cver', 'value': '1.20261211.01.00'}, {'key': 'yt_li', 'value': '0'}, {'key': 'GetBrowsePlaylistDetailPage_rid', 'value': '0x51fa37739247040d'}]}, {'service': 'ECATCHER', 'params': [{'key': 'client.version', 'value': '1.20000101'}, {'key': 'client.name', 'value': 'WEB_REMIX'}]}], 'responseId': 'IhMIz-SDmP3LmAMVRuVJBx37iAD3'}, 'trackingParams': 'CAAQhGciEwjP5IOY_cuYAxVG5UkHHfuIAPfKAQQaiMVC', 'microformat': {'microformatDataRenderer': {'noindex': True}}}, exception: 'contents'"
+======== 3 failed, 22 passed, 14 errors, 3 retried in 89.20s (0:01:29) =========
+Updated 1 path from fe9b61d
+SWE-rebench results:
+FAILED

@@ -1,0 +1,25 @@
+============================= test session starts ==============================
+collecting ... collected 8 items
+
+tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_settings_completed_still_works_without_env_var PASSED [ 12%]
+tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_skip_env_1_and_chat_ready_marks_completed PASSED [ 25%]
+tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_skip_env_set_but_not_chat_ready_does_not_skip PASSED [ 37%]
+tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_skip_env_true_and_chat_ready_marks_completed PASSED [ 50%]
+tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_skip_env_unset_leaves_default_false PASSED [ 62%]
+tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_skip_env_yes_and_chat_ready_marks_completed PASSED [ 75%]
+tests/test_sprint39.py::TestApplyOnboardingKeySync::test_api_key_set_in_os_environ_after_apply PASSED [ 87%]
+tests/test_sprint39.py::TestApplyOnboardingKeySync::test_no_key_provided_does_not_set_environ PASSED [100%]
+
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_settings_completed_still_works_without_env_var
+PASSED tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_skip_env_1_and_chat_ready_marks_completed
+PASSED tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_skip_env_set_but_not_chat_ready_does_not_skip
+PASSED tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_skip_env_true_and_chat_ready_marks_completed
+PASSED tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_skip_env_unset_leaves_default_false
+PASSED tests/test_sprint39.py::TestSkipOnboardingEnvVar::test_skip_env_yes_and_chat_ready_marks_completed
+PASSED tests/test_sprint39.py::TestApplyOnboardingKeySync::test_api_key_set_in_os_environ_after_apply
+PASSED tests/test_sprint39.py::TestApplyOnboardingKeySync::test_no_key_provided_does_not_set_environ
+============================== 8 passed in 1.10s ===============================
+SWE-rebench results:
+PASSED

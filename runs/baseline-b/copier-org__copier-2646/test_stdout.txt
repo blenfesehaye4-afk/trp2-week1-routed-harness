@@ -1,0 +1,15 @@
+Updated 0 paths from 381a569
+ImportError while loading conftest '/testbed/tests/conftest.py'.
+tests/conftest.py:18: in <module>
+    from .helpers import Spawn
+tests/helpers.py:22: in <module>
+    import copier
+copier/__init__.py:9: in <module>
+    from . import _main
+E     File "/testbed/copier/_main.py", line 1676
+E       cleanup_on_error: bool = True
+E                                ^^^^
+E   SyntaxError: invalid syntax. Perhaps you forgot a comma?
+Updated 1 path from 381a569
+SWE-rebench results:
+FAILED
