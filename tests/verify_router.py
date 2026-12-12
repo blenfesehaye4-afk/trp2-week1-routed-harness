@@ -74,12 +74,24 @@ def simulate_policy_decision(
     ):
         return current_model, "no_switch_insufficient_clean_turns_for_step_down"
 
-    # Cost ceiling enforcement (mirrors plugin/index.ts)
+    # Cost ceiling enforcement (mirrors plugin/index.ts; sensitive-path floor takes strict precedence)
     if (
         policy["no_switch_rules"].get("block_switch_if_cost_ceiling_exceeded")
         and cumulative_cost_usd >= policy["cost_ceiling_usd_per_task"]
     ):
-        return policy["pinned_baseline_b_model"], "cost_ceiling_fallback_to_cheap"
+        sensitive_hit = next(
+            (
+                floor["minimum_tier"]
+                for floor in policy["sensitive_path_floors"]["rules"]
+                if any(p.startswith(floor["path_prefix"]) for p in touched_paths)
+            ),
+            None,
+        )
+        cheap_model = policy["pinned_baseline_b_model"]
+        if sensitive_hit and TIER_RANK[models[cheap_model]["tier"]] < TIER_RANK[sensitive_hit]:
+            floor_model = next(k for k, v in models.items() if v["tier"] == sensitive_hit)
+            return floor_model, "cost_ceiling_sensitive_floor_fail_closed"
+        return cheap_model, "cost_ceiling_fallback_to_cheap"
 
     # Latency target rebalance when previous call exceeded latency_target_ms
     if (
@@ -502,6 +514,22 @@ class TestCopperlineRouter(unittest.TestCase):
         )
         self.assertEqual(ceil_model, "kilo/nvidia/nemotron-3.5-lightning:free")
         self.assertEqual(ceil_rule, "cost_ceiling_fallback_to_cheap")
+
+        # Conflict case: sensitive-path floor + $1.50 cost ceiling must fail closed (never downgrade to cheap)
+        conflict_model, conflict_rule = simulate_policy_decision(
+            self.policy,
+            suggested_model="kilo/nvidia/nemotron-3.5-lightning:free",
+            current_model="gemini/gemini-3.8-flash",
+            touched_paths=["payments/stripe_webhook.py"],
+            consecutive_failures=0,
+            consecutive_clean_turns=3,
+            prefix_tokens=8000,
+            is_warm=False,
+            cumulative_cost_usd=1.50,
+        )
+        self.assertEqual(conflict_model, "gemini/gemini-3.8-flash")
+        self.assertEqual(conflict_rule, "cost_ceiling_sensitive_floor_fail_closed")
+        self.assertIn("cost_ceiling_sensitive_floor_fail_closed", self.index_ts)
 
         # Context integrity: plugin/index.ts must NEVER hook pi.on("context") to mutate shared history
         self.assertNotIn('pi.on("context"', self.index_ts)

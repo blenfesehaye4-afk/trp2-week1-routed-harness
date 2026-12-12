@@ -697,15 +697,26 @@ export default function routedHarnessExtension(pi: any) {
       ruleFired = "no_switch_insufficient_clean_turns_for_step_down";
     }
 
-    // 5. Enforce Cost Ceiling per task
+    // 5. Enforce Cost Ceiling per task (checks actual or reference spend; NEVER downgrades below a sensitive-path floor)
+    const effectiveTaskCostUsd = Math.max(cumulativeCostUsd, cumulativeReferenceCostUsd);
     if (
       policy.no_switch_rules.block_switch_if_cost_ceiling_exceeded &&
-      cumulativeCostUsd >= policy.cost_ceiling_usd_per_task
+      effectiveTaskCostUsd >= policy.cost_ceiling_usd_per_task
     ) {
-      candidateModel = policy.pinned_baseline_b_model;
-      candidateEffort = "low";
-      ruleFired = "cost_ceiling_fallback_to_cheap";
-      mandatoryOverride = true;
+      const cheapCfg = policy.allowed_models[policy.pinned_baseline_b_model];
+      const floorRank = requiredTier ? TIER_RANK[requiredTier] : 0;
+      if (requiredTier && cheapCfg && TIER_RANK[cheapCfg.tier] < floorRank) {
+        // Fail closed: sensitive-path floor takes strict precedence over cheap fallback; never route below minimum_tier
+        candidateModel = findModelByTier(requiredTier);
+        candidateEffort = "high";
+        ruleFired = "cost_ceiling_sensitive_floor_fail_closed";
+        mandatoryOverride = true;
+      } else {
+        candidateModel = policy.pinned_baseline_b_model;
+        candidateEffort = "low";
+        ruleFired = "cost_ceiling_fallback_to_cheap";
+        mandatoryOverride = true;
+      }
     }
 
     // 5b. Avoid providers currently in HTTP 402 / 429 Retry-After cooldown

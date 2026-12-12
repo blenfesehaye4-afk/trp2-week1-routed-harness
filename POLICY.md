@@ -20,7 +20,7 @@ This plain-English specification matches [policy.json](policy.json) rule-for-rul
 
 1. **Allowed Models & Auth Guard:** Any suggestion outside `allowed_models` falls back to `default_model` (`kilo/nvidia/nemotron-3.5-lightning:free`). Optional backup providers without configured API keys (`openrouter` when unset) are never selected, while `kilo` is always available unauthenticated (`authHeader: false`).
 2. **Sensitive Path Floors (`sensitive_path_floors`):** Any task prompt or touched file matching `payments/`, `auth/`, or `security/` **cannot** be routed below tier `frontier` (`gemini/gemini-3.8-flash`).
-3. **Cost Ceiling (`cost_ceiling_usd_per_task: $1.50`):** When `block_switch_if_cost_ceiling_exceeded` is `true` and cumulative spend reaches `$1.50`, routing reverts to `pinned_baseline_b_model` (`low` effort).
+3. **Cost Ceiling (`cost_ceiling_usd_per_task: $1.50`):** When `block_switch_if_cost_ceiling_exceeded` is `true` and `max(cumulative_actual_usd, cumulative_reference_usd)` reaches `$1.50`, routine turns revert to `pinned_baseline_b_model` (`low` effort). **Sensitive-path floor precedence (fail closed):** If an active `sensitive_path_floors` rule (`payments/`, `auth/`, `security/`) requires `frontier`, the router **never** downgrades below the floor (`policy_rule_fired: "cost_ceiling_sensitive_floor_fail_closed"`).
 4. **Latency Target (`latency_target_ms: 8000`):** If the previous call exceeded `8,000 ms`, non-mandatory routine turns with cold cache and clean history rebalance to an available alternate provider in budget.
 
 ## 3. Step-Up, Step-Down & No-Switch Rules
@@ -54,7 +54,8 @@ This plain-English specification matches [policy.json](policy.json) rule-for-rul
 | `step_up_*` / Turn-0 bailout escalation | Consecutive failures `>= 2`, repeated file edits `>= 3`, stalled turns `>= 4`, edit/write error, prefix `> 20,000`, or Turn-0 zero-tool guard | Section 3 |
 | `sensitive_path_floor_*` | Prompt or touched file matches `payments/`, `auth/`, or `security/` | Section 2 |
 | `no_switch_insufficient_clean_turns_for_step_down` | Blocks step-down until `consecutive_clean_turns_required >= 2` | Section 3 |
-| `cost_ceiling_fallback_to_cheap` | Cumulative reference cost hits `$1.50` (`block_switch_if_cost_ceiling_exceeded`) | Section 2 |
+| `cost_ceiling_fallback_to_cheap` | `max(actual, reference)` task cost hits `$1.50` on non-sensitive paths (`block_switch_if_cost_ceiling_exceeded`) | Section 2 |
+| `cost_ceiling_sensitive_floor_fail_closed` | Task cost hits `$1.50` while a sensitive-path floor (`payments/`, `auth/`, `security/`) is active; refuses cheap downgrade and holds `frontier` | Section 2 |
 | `provider_402_cooldown_fallback` | Provider in active `402`/`429`/`503` cooldown; fails over to alternate provider | Section 4 |
 | `provider_soft_budget_rebalance` | Per-task provider request soft cap reached (`35` Kilo / `4` Google / `10` OR) | Section 4 |
 | `latency_target_rebalance` | Previous turn latency `> 8,000 ms` on cold, non-mandatory routine turn | Section 2 |
