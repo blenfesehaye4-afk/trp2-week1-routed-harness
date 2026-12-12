@@ -1,0 +1,9 @@
+{
+  "source": "pi_session_jsonl",
+  "latencies_ms": [
+    721.0,
+    258.0,
+    488.0,
+    526.0
+  ]
+}

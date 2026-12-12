@@ -18,7 +18,7 @@ Copperline decouples **advisory routing** ([plugin/engines.ts](plugin/engines.ts
 | Level | Trigger Hook / Tool | Context Scope | Outgoing Request Mutation |
 | :--- | :--- | :--- | :--- |
 | **Level 1 (Per-call)** | `before_provider_request` + `turn_end` | Full active session history (read-only) | Never modifies `messages`, system prompts, or tool lists; `before_provider_request` only sets `event.payload.model`, `reasoning_effort`, and `max_tokens` (on `402` cap recovery) |
-| **Level 2 (Sub-task)** | `delegate_subtask` tool (`execute({ spec })`) | Fresh written `spec` (~`spec.length / 4` tokens, min `400`), isolated from parent history | Writes isolated subtask trace without altering parent prompt |
+| **Level 2 (Sub-task)** | `delegate_subtask` tool (`execute({ spec })`) | Fresh self-contained `spec` (~`spec.length / 4` tokens, min `400`): **goal, relevant file paths/snippets, constraints, and expected output format**?isolated from parent history so it starts cold without polluting or invalidating the parent warm cache | Writes isolated subtask trace without altering parent prompt or injecting custom messages |
 
 ## 3. Switch-Cost & Cache-Warmth Model
 

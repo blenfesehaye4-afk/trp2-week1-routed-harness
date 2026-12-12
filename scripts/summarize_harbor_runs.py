@@ -271,7 +271,15 @@ def extract_run_metrics(
         "ref_cached_usd": ref_split["cached_in"],
         "ref_output_usd": ref_split["output"],
         "ref_total_usd": ref_split["total"],
-        "latencies_ms": trace_info["latencies"],
+        "latencies_ms": (
+            trace_info["latencies"]
+            if trace_info["latencies"]
+            else (
+                [float(x) for x in json.loads((task_dir / "latencies.json").read_text(encoding="utf-8-sig")).get("latencies_ms", []) if float(x) > 0]
+                if (task_dir / "latencies.json").exists()
+                else []
+            )
+        ),
         "wall_clock_sec": wall_sec,
         "switch_count": switch_count,
         "exception": exc_type,

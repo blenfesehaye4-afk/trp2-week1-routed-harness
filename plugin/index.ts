@@ -639,12 +639,19 @@ export default function routedHarnessExtension(pi: any) {
     let ruleFired = "engine_recommendation_accepted";
     let mandatoryOverride = false;
 
-    // 2. Enforce Step-Up rules on session struggle (or post-Turn-0 bailout escalation)
+    // 2. Enforce Step-Up rules on session struggle, edit/write error, >20K prefix, or Turn-0 bailout
+    const escalateOnEditErr =
+      (policy.provider_budget_rules?.escalate_on_edit_or_write_error ?? true) &&
+      sawEditOrWriteError;
+    const prefixEscalateThreshold =
+      policy.provider_budget_rules?.escalate_prefix_tokens_threshold ?? 20000;
     if (
       turn0BailoutEscalated ||
       consecutiveFailures >= policy.step_up_rules.consecutive_failures_threshold ||
       maxEditsOnSingleFile >= policy.step_up_rules.repeated_file_edits_threshold ||
-      turnsWithoutProgress >= policy.step_up_rules.turns_without_progress_threshold
+      turnsWithoutProgress >= policy.step_up_rules.turns_without_progress_threshold ||
+      escalateOnEditErr ||
+      prefixTokens > prefixEscalateThreshold
     ) {
       const escalationModel = findModelByTier(policy.step_up_rules.target_tier_on_escalation);
       if (
@@ -655,7 +662,11 @@ export default function routedHarnessExtension(pi: any) {
         candidateEffort = "high";
         ruleFired = turn0BailoutEscalated
           ? "step_up_turn0_bailout_guard"
-          : "step_up_session_struggle";
+          : escalateOnEditErr
+            ? "step_up_edit_or_write_error"
+            : prefixTokens > prefixEscalateThreshold
+              ? "step_up_prefix_tokens_threshold"
+              : "step_up_session_struggle";
         mandatoryOverride = true;
       }
     }
@@ -1239,19 +1250,8 @@ export default function routedHarnessExtension(pi: any) {
           turn0BailoutEscalated = true;
           currentModel = candidateKey;
           currentEffort = candidateCfg.default_effort;
-          return {
-            entries: [
-              ...(Array.isArray(event?.entries) ? event.entries : []),
-              {
-                type: "custom_message",
-                customType: "copperline-turn0-guard",
-                content:
-                  "Do not stop after an initial text response. Use tools (read, bash, edit) to inspect the repository and complete the task.",
-                display: false,
-              },
-            ],
-            continue: true,
-          };
+          // Context integrity: never inject custom messages into session history; model escalation applies cleanly on next turn.
+          return undefined;
         }
       }
       return undefined;
@@ -1382,7 +1382,7 @@ export default function routedHarnessExtension(pi: any) {
         properties: {
           spec: {
             type: "string",
-            description: "Self-contained sub-task specification without full parent history.",
+            description: "Self-contained sub-task spec containing: (1) task goal, (2) relevant file paths or code/log snippets, (3) constraints, and (4) expected output format?without parent conversation history.",
           },
         },
       },
@@ -1444,18 +1444,8 @@ export default function routedHarnessExtension(pi: any) {
       await new Promise((resolve) => setTimeout(resolve, backoff));
     }
 
-    return {
-      entries: [
-        ...(Array.isArray(event?.entries) ? event.entries : []),
-        {
-          type: "custom_message",
-          customType: "copperline-error-recovery",
-          content: "Provider failover or key rotation applied; continue the task cleanly.",
-          display: false,
-        },
-      ],
-      continue: true,
-    };
+    // Context integrity: apply backoff/failover without injecting custom messages into shared session history.
+    return undefined;
   });
 
   // End-of-task receipt comparing actual ($0) and reference routed cost against Baseline A reference cost

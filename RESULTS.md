@@ -10,8 +10,8 @@ All figures below are computed directly from the committed Harbor run outputs (`
 
 | Config | Model / Engine | Passed | Resolved | Actual Spend ($) | Ref Total ($) | Cost / Passed Task (Actual / Ref Uncached / Cached / Out) | Tokens (Uncached / Cached / Out) | Cache Hit | Median Call Latency | Avg Wall Clock | Switches (Logged / Observed Transitions) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Baseline A** | `gemini/gemini-3.8-flash` (pinned) | 0/5 | 0.0% | $0.0000 | $0.010841 | N/A (`0` passed) | 11,333 / 1,319 / 598 | 10.43% | N/A | 123.8s | 0 / 0 |
-| **Baseline B** | `kilo/nvidia/nemotron-3.5-lightning:free` (pinned) | 0/5 | 0.0% | $0.0000 | $0.081310 | N/A (`0` passed) | 325,997 / 6,794,304 / 71,322 | 95.42% | N/A | 837.0s | 0 / 0 |
+| **Baseline A** | `gemini/gemini-3.8-flash` (pinned) | 0/5 | 0.0% | $0.0000 | $0.010841 | N/A (`0` passed) | 11,333 / 1,319 / 598 | 10.43% | 3288 ms | 123.8s | 0 / 0 |
+| **Baseline B** | `kilo/nvidia/nemotron-3.5-lightning:free` (pinned) | 0/5 | 0.0% | $0.0000 | $0.081310 | N/A (`0` passed) | 325,997 / 6,794,304 / 71,322 | 95.42% | 3928 ms | 837.0s | 0 / 0 |
 | **Best** | Copperline Router (`heuristic-v1`, policy `1.3.0`) | 0/5 | 0.0% | $0.0000 | $0.488855 | N/A (`0` passed) | 698,828 / 2,792,829 / 47,938 | 79.99% | 3,776 ms | 752.1s | 2 / 38 |
 
 *Environment verification note (excluded from the A/B/Best model comparison above): Harbor's non-LLM `oracle` runner scored `4/5` (`1.0` on `copier-2646`, `hermes-webui-330`, `fusesoc-776`, `pyinfra-1679`; `0.0` on `ytmusicapi-909`, whose verifier depends on live YouTube authentication).*

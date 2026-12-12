@@ -505,6 +505,9 @@ class TestCopperlineRouter(unittest.TestCase):
 
         # Context integrity: plugin/index.ts must NEVER hook pi.on("context") to mutate shared history
         self.assertNotIn('pi.on("context"', self.index_ts)
+        self.assertNotIn("custom_message", self.index_ts)
+        self.assertIn("step_up_edit_or_write_error", self.index_ts)
+        self.assertIn("step_up_prefix_tokens_threshold", self.index_ts)
         self.assertIn('pi.on("session_before_compact"', self.index_ts)
         self.assertIn('pi.on("session_compact"', self.index_ts)
 
