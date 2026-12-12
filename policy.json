@@ -1,4 +1,4 @@
-﻿{
+{
   "policy_version": "1.3.0",
   "description": "Copperline Pi Model Routing Policy - $0 free-tier two-provider routing across Kilo AI Gateway public free pool (200 req/hr/IP, no key needed) and Google AI Studio (direct), with optional OpenRouter backup.",
   "actual_billing_mode": "free_tier_zero_usd",
