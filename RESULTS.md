@@ -22,16 +22,16 @@ All figures below are computed directly from the committed Harbor run outputs (`
 
 | Config | Held-Out Task ID | Reward | Uncached / Cache Read / Output Tokens | Cache Hit | Actual ($) | Ref Cost ($) | Counterfactual Pinned-A Est. ($) | Median Call Latency | Wall Clock | Switches (Logged / Observed) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| baseline-a | `copier-org__copier-2646` | 0.0 | 9,381 / 1,319 / 423 | 12.33% | $0.0000 | $0.008721 | — | N/A | 167.9s | 0 / 0 |
-| baseline-a | `nesquena__hermes-webui-330_interface` | 0.0 | 0 / 0 / 0 | 0.00% | $0.0000 | $0.000000 | — | N/A | 128.0s | 0 / 0 |
-| baseline-a | `olofk__fusesoc-776_interface` | 0.0 | 0 / 0 / 0 | 0.00% | $0.0000 | $0.000000 | — | N/A | 104.9s | 0 / 0 |
-| baseline-a | `pyinfra-dev__pyinfra-1679_interface` | 0.0 | 0 / 0 / 0 | 0.00% | $0.0000 | $0.000000 | — | N/A | 79.1s | 0 / 0 |
-| baseline-a | `sigma67__ytmusicapi-909_interface` | 0.0 | 1,952 / 0 / 175 | 0.00% | $0.0000 | $0.002120 | — | N/A | 139.2s | 0 / 0 |
-| baseline-b | `copier-org__copier-2646` | 0.0 | 138,844 / 3,193,344 / 23,464 | 95.83% | $0.0000 | $0.036963 | — | N/A | 1,601.0s | 0 / 0 |
-| baseline-b | `nesquena__hermes-webui-330_interface` | 0.0 | 105,140 / 2,293,632 / 27,699 | 95.62% | $0.0000 | $0.027698 | — | N/A | 973.8s | 0 / 0 |
-| baseline-b | `olofk__fusesoc-776_interface` | 0.0 | 0 / 0 / 0 | 0.00% | $0.0000 | $0.000000 | — | N/A | 180.3s | 0 / 0 |
-| baseline-b | `pyinfra-dev__pyinfra-1679_interface` | 0.0 | 82,013 / 1,307,328 / 20,159 | 94.10% | $0.0000 | $0.016649 | — | N/A | 1,270.8s | 0 / 0 |
-| baseline-b | `sigma67__ytmusicapi-909_interface` | 0.0 | 0 / 0 / 0 | 0.00% | $0.0000 | $0.000000 | — | N/A | 159.2s | 0 / 0 |
+| baseline-a | `copier-org__copier-2646` | 0.0 | 9,381 / 1,319 / 423 | 12.33% | $0.0000 | $0.008721 | — | 5799 ms | 167.9s | 0 / 0 |
+| baseline-a | `nesquena__hermes-webui-330_interface` | 0.0 | 0 / 0 / 0 | 0.00% | $0.0000 | $0.000000 | — | 540 ms | 128.0s | 0 / 0 |
+| baseline-a | `olofk__fusesoc-776_interface` | 0.0 | 0 / 0 / 0 | 0.00% | $0.0000 | $0.000000 | — | 830 ms | 104.9s | 0 / 0 |
+| baseline-a | `pyinfra-dev__pyinfra-1679_interface` | 0.0 | 0 / 0 / 0 | 0.00% | $0.0000 | $0.000000 | — | 489 ms | 79.1s | 0 / 0 |
+| baseline-a | `sigma67__ytmusicapi-909_interface` | 0.0 | 1,952 / 0 / 175 | 0.00% | $0.0000 | $0.002120 | — | 3591 ms | 139.2s | 0 / 0 |
+| baseline-b | `copier-org__copier-2646` | 0.0 | 138,844 / 3,193,344 / 23,464 | 95.83% | $0.0000 | $0.036963 | — | 4154 ms | 1,601.0s | 0 / 0 |
+| baseline-b | `nesquena__hermes-webui-330_interface` | 0.0 | 105,140 / 2,293,632 / 27,699 | 95.62% | $0.0000 | $0.027698 | — | 4232 ms | 973.8s | 0 / 0 |
+| baseline-b | `olofk__fusesoc-776_interface` | 0.0 | 0 / 0 / 0 | 0.00% | $0.0000 | $0.000000 | — | 507 ms | 180.3s | 0 / 0 |
+| baseline-b | `pyinfra-dev__pyinfra-1679_interface` | 0.0 | 82,013 / 1,307,328 / 20,159 | 94.10% | $0.0000 | $0.016649 | — | 3516 ms | 1,270.8s | 0 / 0 |
+| baseline-b | `sigma67__ytmusicapi-909_interface` | 0.0 | 0 / 0 / 0 | 0.00% | $0.0000 | $0.000000 | — | 594 ms | 159.2s | 0 / 0 |
 | best | `copier-org__copier-2646` | 0.0 | 406,491 / 1,397,529 / 17,416 | 77.47% | $0.0000 | $0.347840 | $0.474993 | 6,900 ms | 2,385.2s | 2 / 17 |
 | best | `nesquena__hermes-webui-330_interface` | 0.0 | 57,824 / 78,144 / 1,065 | 57.47% | $0.0000 | $0.010207 | $0.053223 | 1,720 ms | 166.4s | 0 / 3 |
 | best | `olofk__fusesoc-776_interface` | 0.0 | 22,126 / 8,448 / 778 | 27.63% | $0.0000 | $0.003233 | $0.020146 | 3,156 ms | 163.3s | 0 / 3 |
