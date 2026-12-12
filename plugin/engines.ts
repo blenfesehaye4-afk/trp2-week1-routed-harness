@@ -1,4 +1,4 @@
-﻿export interface RoutingContextInput {
+export interface RoutingContextInput {
   level: "turn" | "subtask";
   turnIndex: number;
   taskPromptSnippet: string;
@@ -91,13 +91,13 @@ export class HeuristicFeatureEngine implements DecisionEngine {
       };
     }
 
-    if (input.consecutiveFailures === 1 || input.prefixTokensEstimate > 20000) {
+    if (input.prefixTokensEstimate > 20000) {
       return {
         engineName: this.name,
         suggestedModel: frontierModel,
         suggestedEffort: "high",
         confidence: 0.74,
-        reason: `Single failure or >20K context suggests escalation to ${frontierModel}.`,
+        reason: `Prefix exceeds 20K token threshold; recommending escalation to ${frontierModel}.`,
         inputsSummary,
       };
     }

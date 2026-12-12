@@ -1,4 +1,4 @@
-﻿import * as fs from "node:fs";
+import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   createDecisionEngine,
@@ -830,54 +830,7 @@ export default function routedHarnessExtension(pi: any) {
     lastCallTimestampMs = null;
   });
 
-  // Flatten unsigned non-Google toolCall / toolResult turns before Google calls (avoids HTTP 400 missing thought_signature)
-  pi.on("context", (event: any, ctx: any) => {
-    const activeProvider = ctx?.model?.provider ?? policy.allowed_models[currentModel]?.provider;
-    if (activeProvider !== "google" || !Array.isArray(event?.messages)) return undefined;
-    const flattenedIds = new Set<string>();
-    let changed = false;
-
-    const messages = event.messages.map((msg: any) => {
-      if (msg?.role === "assistant" && Array.isArray(msg.content) && msg.provider !== "google") {
-        const hasUnsignedTool = msg.content.some(
-          (p: any) => p?.type === "toolCall" && !p?.thoughtSignature
-        );
-        if (!hasUnsignedTool) return msg;
-        changed = true;
-        const content = msg.content
-          .filter((p: any) => p?.type !== "thinking")
-          .map((p: any) => {
-            if (p?.type !== "toolCall" || p?.thoughtSignature) return p;
-            if (p.id) flattenedIds.add(p.id);
-            return {
-              type: "text",
-              text: `[Prior tool call ${p.name}: ${JSON.stringify(p.arguments ?? {})}]`,
-            };
-          });
-        return {
-          ...msg,
-          content: content.length ? content : [{ type: "text", text: "[Prior assistant turn]" }],
-        };
-      }
-      if (msg?.role === "toolResult" && flattenedIds.has(msg.toolCallId)) {
-        changed = true;
-        const text = (msg.content ?? []).map((p: any) => p?.text ?? "").join("\n").slice(0, 4000);
-        return {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: `[Prior tool result (${msg.toolName}${msg.isError ? ", error" : ""}): ${text}]`,
-            },
-          ],
-          timestamp: msg.timestamp ?? Date.now(),
-        };
-      }
-      return msg;
-    });
-
-    return changed ? { messages } : undefined;
-  });
+  // Context integrity: leave Pi's messages, system prompt, and tool list untouched outside Level 2 sub-tasks.
 
   // Route right before the outgoing provider request so model changes take effect on the NEXT call
   pi.on("before_provider_request", async (event: any, ctx: any) => {

@@ -1,4 +1,4 @@
-﻿import json
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -35,6 +35,7 @@ def simulate_policy_decision(
     is_warm: bool,
     routing_enabled: bool = True,
     last_call_latency_ms: int | None = None,
+    cumulative_cost_usd: float = 0.0,
 ) -> tuple[str, str]:
     """Mirrors plugin/index.ts evaluateRouting() rules against policy.json."""
     if not routing_enabled:
@@ -72,6 +73,13 @@ def simulate_policy_decision(
         < policy["step_down_rules"]["consecutive_clean_turns_required"]
     ):
         return current_model, "no_switch_insufficient_clean_turns_for_step_down"
+
+    # Cost ceiling enforcement (mirrors plugin/index.ts)
+    if (
+        policy["no_switch_rules"].get("block_switch_if_cost_ceiling_exceeded")
+        and cumulative_cost_usd >= policy["cost_ceiling_usd_per_task"]
+    ):
+        return policy["pinned_baseline_b_model"], "cost_ceiling_fallback_to_cheap"
 
     # Latency target rebalance when previous call exceeded latency_target_ms
     if (
@@ -476,6 +484,35 @@ class TestCopperlineRouter(unittest.TestCase):
             self.assertEqual(len(task_rows), 1)
             split = compute_reference_cost_split(self.policy, "gemini/gemini-3.8-flash", 4000, 6000, 500)
             self.assertAlmostEqual(split["uncached_in"] + split["cached_in"] + split["output"], split["total"], places=8)
+
+
+
+    def test_8_cost_ceiling_heuristic_parity_and_context_integrity(self) -> None:
+        # $1.50 cost ceiling reverts to cheap pinned Baseline B model
+        ceil_model, ceil_rule = simulate_policy_decision(
+            self.policy,
+            suggested_model="gemini/gemini-3.8-flash",
+            current_model="gemini/gemini-3.8-flash",
+            touched_paths=["src/app.py"],
+            consecutive_failures=2,
+            consecutive_clean_turns=0,
+            prefix_tokens=8000,
+            is_warm=True,
+            cumulative_cost_usd=1.50,
+        )
+        self.assertEqual(ceil_model, "kilo/nvidia/nemotron-3.5-lightning:free")
+        self.assertEqual(ceil_rule, "cost_ceiling_fallback_to_cheap")
+
+        # Context integrity: plugin/index.ts must NEVER hook pi.on("context") to mutate shared history
+        self.assertNotIn('pi.on("context"', self.index_ts)
+        self.assertIn('pi.on("session_before_compact"', self.index_ts)
+        self.assertIn('pi.on("session_compact"', self.index_ts)
+
+        # Heuristic parity: HeuristicFeatureEngine must align with POLICY.md (>=2 failures, not ===1)
+        engines_ts = (REPO_ROOT / "plugin" / "engines.ts").read_text(encoding="utf-8")
+        self.assertNotIn("consecutiveFailures === 1", engines_ts)
+        self.assertIn("consecutiveFailures >= 2", engines_ts)
+        self.assertIn("prefixTokensEstimate > 20000", engines_ts)
 
 
 if __name__ == "__main__":

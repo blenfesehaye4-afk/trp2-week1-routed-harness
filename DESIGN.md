@@ -17,7 +17,7 @@ Copperline decouples **advisory routing** ([plugin/engines.ts](plugin/engines.ts
 
 | Level | Trigger Hook / Tool | Context Scope | Outgoing Request Mutation |
 | :--- | :--- | :--- | :--- |
-| **Level 1 (Per-call)** | `before_provider_request` + `turn_end` | Full active session history | Never rewrites system prompts or normal prefixes; `pi.on("context")` only flattens unsigned non-Google `toolCall`/`toolResult` blocks into text when `activeProvider === "google"` to prevent Gemini `HTTP 400` (`missing thought_signature`) |
+| **Level 1 (Per-call)** | `before_provider_request` + `turn_end` | Full active session history (read-only) | Never modifies `messages`, system prompts, or tool lists; `before_provider_request` only sets `event.payload.model`, `reasoning_effort`, and `max_tokens` (on `402` cap recovery) |
 | **Level 2 (Sub-task)** | `delegate_subtask` tool (`execute({ spec })`) | Fresh written `spec` (~`spec.length / 4` tokens, min `400`), isolated from parent history | Writes isolated subtask trace without altering parent prompt |
 
 ## 3. Switch-Cost & Cache-Warmth Model
@@ -30,6 +30,16 @@ Before every candidate switch, `estimateCallCosts()` compares staying vs. switch
   - *Warm Google -> Cold OpenRouter backup:* Turn 1 cache write costs `$0.01125` + `$0.000282` = **`$0.011532`** (`+$0.004782` penalty vs. staying); Turn 2 warm read saves `$0.003468/turn`, so 2 turns still lose `$0.001314` and break-even requires **3 turns**.
   - *Warm Kilo -> Cold Google:* Staying warm on Kilo costs **`$0.000658`** vs. **`$0.05850`** cold write on Google (**`88.9x`** higher), so non-mandatory step-ups are blocked by `no_switch_warm_cache_penalty_exceeds_savings` (fired `13` times in held-out traces); only mandatory floors, struggle thresholds, or cold caches (`after compaction`, `TTL > 300s`, or `sub-task`) override it.
 - **Logged before & after:** `stay_estimate_usd` and `switch_estimate_usd` are written before the HTTP call; provider `input_tokens`, `cache_read_tokens`, `cache_write_tokens`, `output_tokens`, `actual_cost_usd` (`0`), `reference_cost_usd`, `task_outcome`, and `latency_ms` are recorded in `message_end`.
+
+### Recorded Trace Comparison: Pre-Call Estimates vs. Provider-Reported Usage (`traces/`)
+
+Across all **`171` non-error turns** in the 5 held-out `Best` traces (`traces/<task_id>.jsonl`), pre-call reference estimates had a **Mean Absolute Error (MAE) of `$0.002537`** against reported reference costs (`130` over-estimates from the conservative `600`-token output assumption; `41` under-estimates driven by `12` warm-assumed Google turns that returned `cache_read_tokens: 0`). Actual billed spend was **`$0.00`** on every turn (`free_tier_zero_usd`); all USD figures below compare **projected pre-call reference estimates** against **provider-reported reference usage**:
+
+| Recorded Trace & Turn | Action & Rule Fired | Prefix & Cache State | Pre-Call Estimate (Stay vs. Switch) | Provider-Reported Usage (`actual` / `reference`) | Why Estimate Differed from Reported |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `traces/copier-org__copier-2646.jsonl` **Turn 12** | **Switched** Kilo -> Google (`switched: true`, `engine_recommendation_accepted`, `consecutiveFailures: 2`) | `7,477` tok, `is_warm: false`, `compaction_reset: true` | Stay cold Kilo: **`$0.000207`** vs. Switch cold Google: **`$0.009260`** | `$0.00` actual / **`$0.002456` ref** (`2,036` uncached + `7,391` cache read + `100` out) | `73%` below switch estimate: Google reused an earlier cached prefix (`7,391` cache reads) and emitted `100` vs. `600` output tokens. |
+| `traces/nesquena__hermes-webui-330_interface.jsonl` **Turn 10** | **Held Kilo** (`switched: false`, `no_switch_warm_cache_penalty_exceeds_savings`) | `15,403` tok, `is_warm: true` (`0.014s` since last call) | Stay warm Kilo: **`$0.000212`** vs. Switch cold Google: **`$0.016690`** (`78.7x` higher) | `$0.00` / `$0.00` (`HTTP 503` absorbed by `http_503_backoff_retry_1`) | Warm-cache gate blocked non-mandatory escalation because 2-turn payback failed `$0.0005` threshold. |
+| `traces/copier-org__copier-2646.jsonl` **Turn 71** | **Held Google** (`switched: false`, `engine_recommendation_accepted`, `turnsWithoutProgress: 4`) | `44,183` tok, `is_warm: true` (`4.317s` since last call) | Stay warm Google: **`$0.005564`** (vs. `$0.043672` cold write) | `$0.00` actual / **`$0.035216` ref** (`44,325` uncached + `0` cache read + `526` out) | **`6.3x` under-estimate:** TTL assumed warm cache, but Google's implicit cache missed (`0` cache reads). |
 
 **What a switch loses (`context_lost_on_switch`):** Every model switch invalidates provider prefix cache (`provider_prompt_cache_invalidated`); cross-provider switches also drop prior provider thinking blocks (`cross_provider_thinking_blocks_dropped`).
 

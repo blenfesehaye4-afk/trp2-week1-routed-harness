@@ -41,20 +41,22 @@ This plain-English specification matches [policy.json](policy.json) rule-for-rul
 
 ## 5. Operator Visibility & Override
 
-- `/route` prints a plain-English summary of the latest 5 decisions; `/route-off` sets `hold_model_when_disabled: true` and pins `pinned_baseline_a_model` (`gemini/gemini-3.8-flash`).
+- `/route` prints a plain-English summary of the latest 5 decisions.
+- `/route-off` disables dynamic routing (`routingEnabled = false`) and immediately **pins `pinned_baseline_a_model` (`gemini/gemini-3.8-flash`)** for all subsequent calls (`policy_rule_fired: "routing_disabled_pinned_baseline_a"`), rather than holding whichever cheap model was previously active.
+- **Exact `evaluateRouting()` post-advice enforcement order (`plugin/index.ts`):** (0) `/route-off` pin to Baseline A -> (1) `allowed_models` validation -> (2) struggle step-up (`>=2` failures, `>=3` repeated file edits, `>=4` stalled turns, or Turn-0 bailout) -> (3) `sensitive_path_floors` (`payments/`, `auth/`, `security/` -> `frontier`) -> (4) 2-clean-turn step-down guard -> (5) `$1.50` task cost ceiling -> (6) `402`/`429`/`503` cooldown failover -> (7) soft provider request budget rebalance -> (8) `8,000 ms` latency target rebalance -> (9) `estimateCallCosts()` warm-cache 2-turn payback gate.
 
 ## 6. Rule-to-Code Parity (`plugin/index.ts`)
 
 | Logged `policy_rule_fired` Value | Trigger Condition in `plugin/index.ts` | Policy Section |
 | :--- | :--- | :---: |
-| `routing_disabled_pinned_baseline_a` | `/route-off` active (`hold_model_when_disabled: true`) | ?5 |
-| `engine_recommendation_accepted` | Engine suggestion passes all floors, budgets, and cache gates | ?2??3 |
-| `step_up_*` / Turn-0 bailout escalation | Consecutive failures `>= 2`, repeated file edits `>= 3`, stalled turns `>= 4`, edit/write error, prefix `> 20,000`, or Turn-0 zero-tool guard | ?3 |
-| `sensitive_path_floor_*` | Prompt or touched file matches `payments/`, `auth/`, or `security/` | ?2 |
-| `no_switch_insufficient_clean_turns_for_step_down` | Blocks step-down until `consecutive_clean_turns_required >= 2` | ?3 |
-| `cost_ceiling_fallback_to_cheap` | Cumulative reference cost hits `$1.50` (`block_switch_if_cost_ceiling_exceeded`) | ?2 |
-| `provider_402_cooldown_fallback` | Provider in active `402`/`429`/`503` cooldown; fails over to alternate provider | ?4 |
-| `provider_soft_budget_rebalance` | Per-task provider request soft cap reached (`35` Kilo / `4` Google / `10` OR) | ?4 |
-| `latency_target_rebalance` | Previous turn latency `> 8,000 ms` on cold, non-mandatory routine turn | ?2 |
-| `no_switch_warm_cache_penalty_exceeds_savings` | Warm cache 2-turn payback `< $0.0005` blocks non-mandatory switch | ?3 |
-| `staged_cross_provider_switch_next_turn` | Cross-provider switch deferred in `before_provider_request` and applied via `pi.setModel()` in `turn_end` for Pi `1.8.0` transport binding | ?4 |
+| `routing_disabled_pinned_baseline_a` | `/route-off` active (`hold_model_when_disabled: true`) | Section 5 |
+| `engine_recommendation_accepted` | Engine suggestion passes all floors, budgets, and cache gates | Sections 2-3 |
+| `step_up_*` / Turn-0 bailout escalation | Consecutive failures `>= 2`, repeated file edits `>= 3`, stalled turns `>= 4`, edit/write error, prefix `> 20,000`, or Turn-0 zero-tool guard | Section 3 |
+| `sensitive_path_floor_*` | Prompt or touched file matches `payments/`, `auth/`, or `security/` | Section 2 |
+| `no_switch_insufficient_clean_turns_for_step_down` | Blocks step-down until `consecutive_clean_turns_required >= 2` | Section 3 |
+| `cost_ceiling_fallback_to_cheap` | Cumulative reference cost hits `$1.50` (`block_switch_if_cost_ceiling_exceeded`) | Section 2 |
+| `provider_402_cooldown_fallback` | Provider in active `402`/`429`/`503` cooldown; fails over to alternate provider | Section 4 |
+| `provider_soft_budget_rebalance` | Per-task provider request soft cap reached (`35` Kilo / `4` Google / `10` OR) | Section 4 |
+| `latency_target_rebalance` | Previous turn latency `> 8,000 ms` on cold, non-mandatory routine turn | Section 2 |
+| `no_switch_warm_cache_penalty_exceeds_savings` | Warm cache 2-turn payback `< $0.0005` blocks non-mandatory switch | Section 3 |
+| `staged_cross_provider_switch_next_turn` | Cross-provider switch deferred in `before_provider_request` and applied via `pi.setModel()` in `turn_end` for Pi `1.8.0` transport binding | Section 4 |
