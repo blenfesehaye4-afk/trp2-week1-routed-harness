@@ -1,4 +1,4 @@
-﻿# Calibrated Engineering Claims (`CLAIMS.md`)
+# Calibrated Engineering Claims (`CLAIMS.md`)
 
 Every claim below is strictly bounded by the artifacts committed in this repository. No claim reaches beyond the 5 held-out tasks in [HELDOUT.md](HELDOUT.md) and unit/smoke verification tests.
 

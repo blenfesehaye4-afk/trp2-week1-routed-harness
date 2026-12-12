@@ -42,3 +42,19 @@ This plain-English specification matches [policy.json](policy.json) rule-for-rul
 ## 5. Operator Visibility & Override
 
 - `/route` prints a plain-English summary of the latest 5 decisions; `/route-off` sets `hold_model_when_disabled: true` and pins `pinned_baseline_a_model` (`gemini/gemini-3.8-flash`).
+
+## 6. Rule-to-Code Parity (`plugin/index.ts`)
+
+| Logged `policy_rule_fired` Value | Trigger Condition in `plugin/index.ts` | Policy Section |
+| :--- | :--- | :---: |
+| `routing_disabled_pinned_baseline_a` | `/route-off` active (`hold_model_when_disabled: true`) | ?5 |
+| `engine_recommendation_accepted` | Engine suggestion passes all floors, budgets, and cache gates | ?2??3 |
+| `step_up_*` / Turn-0 bailout escalation | Consecutive failures `>= 2`, repeated file edits `>= 3`, stalled turns `>= 4`, edit/write error, prefix `> 20,000`, or Turn-0 zero-tool guard | ?3 |
+| `sensitive_path_floor_*` | Prompt or touched file matches `payments/`, `auth/`, or `security/` | ?2 |
+| `no_switch_insufficient_clean_turns_for_step_down` | Blocks step-down until `consecutive_clean_turns_required >= 2` | ?3 |
+| `cost_ceiling_fallback_to_cheap` | Cumulative reference cost hits `$1.50` (`block_switch_if_cost_ceiling_exceeded`) | ?2 |
+| `provider_402_cooldown_fallback` | Provider in active `402`/`429`/`503` cooldown; fails over to alternate provider | ?4 |
+| `provider_soft_budget_rebalance` | Per-task provider request soft cap reached (`35` Kilo / `4` Google / `10` OR) | ?4 |
+| `latency_target_rebalance` | Previous turn latency `> 8,000 ms` on cold, non-mandatory routine turn | ?2 |
+| `no_switch_warm_cache_penalty_exceeds_savings` | Warm cache 2-turn payback `< $0.0005` blocks non-mandatory switch | ?3 |
+| `staged_cross_provider_switch_next_turn` | Cross-provider switch deferred in `before_provider_request` and applied via `pi.setModel()` in `turn_end` for Pi `1.8.0` transport binding | ?4 |

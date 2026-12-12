@@ -1,4 +1,4 @@
-﻿# Observed Failures & Brier Score Analysis (`FAILURES.md`)
+# Observed Failures & Brier Score Analysis (`FAILURES.md`)
 
 This document records every failure observed across the held-out `Best` evaluation (`traces/<task_id>.jsonl`, `200` total turns across `5` tasks) and scores them against the pre-run probabilities frozen in [PREDICTIONS.md](PREDICTIONS.md) (commit `524081b`, prior to held-out execution).
 

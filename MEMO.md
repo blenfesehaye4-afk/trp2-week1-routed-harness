@@ -1,4 +1,4 @@
-﻿# Memo: Evaluation of Pi Model Routing for Copperline Engineering
+# Memo: Evaluation of Pi Model Routing for Copperline Engineering
 
 **To:** VP of Engineering, Copperline
 **From:** Internal Tooling Team

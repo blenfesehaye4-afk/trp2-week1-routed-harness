@@ -47,6 +47,10 @@ powershell -ExecutionPolicy Bypass -File scripts\run_week1_final.ps1 -Phase repo
 - **[DESIGN.md](DESIGN.md)** — <= 2-page technical architecture: engines, Level 1/2 routing, cache & switch-cost math, compaction reset, next-call switch verification, and `413`/`429`/`503`/`401-404` guardrails.
 - **[HELDOUT.md](HELDOUT.md)** — Locked 5 official held-out SWE-rebench task IDs (`copier-org__copier-2646`, `nesquena__hermes-webui-330_interface`, `pyinfra-dev__pyinfra-1679_interface`, `olofk__fusesoc-776_interface`, `sigma67__ytmusicapi-909_interface`).
 - **[PREDICTIONS.md](PREDICTIONS.md)** & **[interim/](interim/ADMISSION.md)** — Frozen Week 1 Interim world admissions, sources, plays, and Brier-scored predictions.
+- **[RESULTS.md](RESULTS.md)** — Held-out 5-task comparison table (`Baseline A`, `Baseline B`, `Best`) matching `runs/` and `traces/` row-for-row.
+- **[FAILURES.md](FAILURES.md)** — Brier score (`0.4131`) against `PREDICTIONS.md` plus every observed routing/provider failure.
+- **[CLAIMS.md](CLAIMS.md)** & **[KNOWN_GAPS.md](KNOWN_GAPS.md)** — Calibrated claims with backing files and full disclosure of every known gap.
+- **[MEMO.md](MEMO.md)** — One-page executive recommendation memo to Copperline's VP of Engineering.
 - **[docs/MODEL_RECOMMENDATION.md](docs/MODEL_RECOMMENDATION.md)** & **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — Supporting model-selection justification, observed rate-limit tables, and Mermaid lifecycle diagram.
 
 ## Credits & Authorship

@@ -17,7 +17,7 @@ Copperline decouples **advisory routing** ([plugin/engines.ts](plugin/engines.ts
 
 | Level | Trigger Hook / Tool | Context Scope | Outgoing Request Mutation |
 | :--- | :--- | :--- | :--- |
-| **Level 1 (Per-call)** | `before_provider_request` + `turn_end` | Full active session history | **Never rewrites `messages`** (only updates `payload.model`, `reasoning_effort`, and `402` `max_tokens` cap) |
+| **Level 1 (Per-call)** | `before_provider_request` + `turn_end` | Full active session history | Never rewrites system prompts or normal prefixes; `pi.on("context")` only flattens unsigned non-Google `toolCall`/`toolResult` blocks into text when `activeProvider === "google"` to prevent Gemini `HTTP 400` (`missing thought_signature`) |
 | **Level 2 (Sub-task)** | `delegate_subtask` tool (`execute({ spec })`) | Fresh written `spec` (~`spec.length / 4` tokens, min `400`), isolated from parent history | Writes isolated subtask trace without altering parent prompt |
 
 ## 3. Switch-Cost & Cache-Warmth Model
@@ -25,6 +25,10 @@ Copperline decouples **advisory routing** ([plugin/engines.ts](plugin/engines.ts
 Before every candidate switch, `estimateCallCosts()` compares staying vs. switching over `lookahead_turns_for_payback: 2` using published reference rates (`$0.02/$0.096` Kilo serverless ref vs. `$0.75/$3.75` Google) and provider cache TTL (`300s`):
 - **Stay cost:** Uses `cache_read` rate when `isCacheWarm === true`, else full `input` rate, plus `output` (`600` projected tokens).
 - **Switch cost:** Pays target `cache_write` premium on turn 1 + target `cache_read` on turn 2 (`stay_2 - switch_2` must reach `>= $0.0005` unless overridden by a mandatory floor/struggle/cooldown rule).
+- **Worked break-even example (`60,000`-token warm prefix, `600` output tokens, `policy.json` reference rates):**
+  - *Warm Google -> Cold Kilo:* Staying warm on Google costs `$0.00450` (cache read) + `$0.00225` (out) = **`$0.00675`**; switching cold to Kilo costs `$0.00150` (cache write) + `$0.000058` (out) = **`$0.001558`**, paying back on **Turn 1** (`+$0.00519` saved immediately).
+  - *Warm Google -> Cold OpenRouter backup:* Turn 1 cache write costs `$0.01125` + `$0.000282` = **`$0.011532`** (`+$0.004782` penalty vs. staying); Turn 2 warm read saves `$0.003468/turn`, so 2 turns still lose `$0.001314` and break-even requires **3 turns**.
+  - *Warm Kilo -> Cold Google:* Staying warm on Kilo costs **`$0.000658`** vs. **`$0.05850`** cold write on Google (**`88.9x`** higher), so non-mandatory step-ups are blocked by `no_switch_warm_cache_penalty_exceeds_savings` (fired `13` times in held-out traces); only mandatory floors, struggle thresholds, or cold caches (`after compaction`, `TTL > 300s`, or `sub-task`) override it.
 - **Logged before & after:** `stay_estimate_usd` and `switch_estimate_usd` are written before the HTTP call; provider `input_tokens`, `cache_read_tokens`, `cache_write_tokens`, `output_tokens`, `actual_cost_usd` (`0`), `reference_cost_usd`, `task_outcome`, and `latency_ms` are recorded in `message_end`.
 
 **What a switch loses (`context_lost_on_switch`):** Every model switch invalidates provider prefix cache (`provider_prompt_cache_invalidated`); cross-provider switches also drop prior provider thinking blocks (`cross_provider_thinking_blocks_dropped`).

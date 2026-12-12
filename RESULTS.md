@@ -1,4 +1,4 @@
-﻿# Held-Out Evaluation Results (`RESULTS.md`)
+# Held-Out Evaluation Results (`RESULTS.md`)
 
 All figures below are computed directly from the committed Harbor run outputs (`runs/baseline-a/`, `runs/baseline-b/`, `runs/best/`) and per-turn decision traces (`traces/<task_id>.jsonl`) across the exact **5 held-out SWE-rebench tasks** locked in [HELDOUT.md](HELDOUT.md). No tuning or smoke runs are included.
 
